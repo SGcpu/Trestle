@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, useCallback, type ReactNode } from 'react';
-import { apiFetch } from '../api';
+import { apiFetch, getActiveProjectId, setActiveProjectId } from '../api';
 
 export interface ApiLogEntry {
   id: string;
@@ -30,8 +30,10 @@ export interface TopologyPulse {
 
 export type WorkbenchTab = 'logs' | 'inspector' | 'webhooks' | 'shell';
 
-interface WorkspaceSummary {
+export interface WorkspaceSummary {
   id: string;
+  name: string;
+  description?: string | null;
   cryptoMode: string;
   qrScanMode: string;
   latencyMs: number;
@@ -40,11 +42,17 @@ interface WorkspaceSummary {
   productInstanceId: string;
   webhookSecret: string;
   webhookUrl: string | null;
+  requestCount?: number;
+  webhookCount?: number;
 }
 
 interface WorkbenchContextValue {
   theme: 'dark' | 'light';
   toggleTheme: () => void;
+  projects: WorkspaceSummary[];
+  activeProjectId: string;
+  switchProject: (id: string) => void;
+  refreshProjects: () => Promise<void>;
   workspace: WorkspaceSummary | null;
   health: { driver: string; lanIp: string } | null;
   refreshStatus: () => Promise<void>;
@@ -71,6 +79,8 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     return saved === 'light' ? 'light' : 'dark';
   });
 
+  const [projects, setProjects] = useState<WorkspaceSummary[]>([]);
+  const [activeProjectId, setActiveProjectState] = useState<string>(() => getActiveProjectId());
   const [workspace, setWorkspace] = useState<WorkspaceSummary | null>(null);
   const [health, setHealth] = useState<{ driver: string; lanIp: string } | null>(null);
   const [logs, setLogs] = useState<ApiLogEntry[]>([]);
@@ -92,6 +102,15 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
+  const refreshProjects = useCallback(async () => {
+    try {
+      const res = await apiFetch<{ projects: WorkspaceSummary[] }>('/api/v2/projects');
+      setProjects(res.projects);
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const refreshStatus = useCallback(async () => {
     try {
       const [wsRes, hRes] = await Promise.all([
@@ -105,6 +124,23 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const switchProject = useCallback(
+    (id: string) => {
+      setActiveProjectId(id);
+      setActiveProjectState(id);
+      setLogs([]);
+      setLastPulse(null);
+      setInspectedId('');
+      setWebhookTick((t) => t + 1);
+      refreshStatus();
+      refreshProjects();
+      apiFetch<{ logs: ApiLogEntry[] }>('/api/v2/logs?limit=100')
+        .then((r) => setLogs(r.logs))
+        .catch(() => {});
+    },
+    [refreshStatus, refreshProjects],
+  );
+
   const clearLogs = useCallback(async () => {
     await apiFetch('/api/v2/logs', { method: 'DELETE' });
     setLogs([]);
@@ -117,15 +153,16 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    refreshProjects();
     refreshStatus();
     apiFetch<{ logs: ApiLogEntry[] }>('/api/v2/logs?limit=100')
       .then((r) => setLogs(r.logs))
       .catch(() => {});
-  }, [refreshStatus]);
+  }, [refreshStatus, refreshProjects]);
 
-  // Real-time SSE Subscription
+  // Real-time SSE Subscription scoped to activeProjectId
   useEffect(() => {
-    const es = new EventSource('/api/v2/stream/events');
+    const es = new EventSource(`/api/v2/stream/events?workspaceId=${encodeURIComponent(activeProjectId)}`);
     es.addEventListener('connected', () => setSseConnected(true));
     es.onerror = () => setSseConnected(false);
 
@@ -154,7 +191,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
     return () => {
       es.close();
     };
-  }, []);
+  }, [activeProjectId]);
 
   // Global keyboard shortcuts: Cmd/Ctrl+K & Ctrl+`
   useEffect(() => {
@@ -176,6 +213,10 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
       value={{
         theme,
         toggleTheme,
+        projects,
+        activeProjectId,
+        switchProject,
+        refreshProjects,
         workspace,
         health,
         refreshStatus,

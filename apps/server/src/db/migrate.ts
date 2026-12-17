@@ -41,9 +41,10 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
   http_method TEXT NOT NULL,
   request_path TEXT NOT NULL,
   request_body_hash TEXT NOT NULL,
-  response_status INTEGER NOT NULL,
-  response_headers JSONB NOT NULL,
-  response_body TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'COMPLETED' CHECK (status IN ('IN_FLIGHT', 'COMPLETED')),
+  response_status INTEGER,
+  response_headers JSONB,
+  response_body TEXT,
   expires_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (workspace_id, idempotency_key)
@@ -442,6 +443,11 @@ CREATE TABLE IF NOT EXISTS mock_insurance_policies (
 ALTER TABLE upi_payments ALTER COLUMN qr_id DROP NOT NULL;
 ALTER TABLE mock_accounts DROP CONSTRAINT IF EXISTS mock_accounts_fi_type_check;
 ALTER TABLE mock_accounts ADD CONSTRAINT mock_accounts_fi_type_check CHECK (fi_type IN ('DEPOSIT', 'TERM_DEPOSIT', 'RECURRING_DEPOSIT', 'MUTUAL_FUNDS', 'EQUITIES', 'GST', 'NPS', 'INSURANCE_POLICIES'));
+ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS description TEXT;
+ALTER TABLE idempotency_keys ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'COMPLETED';
+ALTER TABLE idempotency_keys ALTER COLUMN response_status DROP NOT NULL;
+ALTER TABLE idempotency_keys ALTER COLUMN response_headers DROP NOT NULL;
+ALTER TABLE idempotency_keys ALTER COLUMN response_body DROP NOT NULL;
 `;
 
 export async function runMigrations(conn: DbConnection): Promise<void> {

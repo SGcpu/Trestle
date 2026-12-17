@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, asc, eq, gte, inArray, lte } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { paiseToInrString } from '@opensetu/shared';
 import type { DbConnection } from '../../db/client.js';
 import {
@@ -21,17 +21,27 @@ import { enqueueWebhook } from '../webhooks/service.js';
 
 export async function processFiSessions(conn: DbConnection): Promise<void> {
   const { db } = conn;
+  const claimed = await db.execute(sql`
+    UPDATE fi_sessions
+    SET status = 'PROCESSING'
+    WHERE id IN (
+      SELECT id FROM fi_sessions
+      WHERE status = 'PENDING'
+      ORDER BY created_at ASC
+      LIMIT 10
+      FOR UPDATE SKIP LOCKED
+    )
+    RETURNING id
+  `);
+  const claimedIds = (claimed.rows as Array<{ id: string }>).map((r) => r.id);
+  if (claimedIds.length === 0) return;
+
   const pending = await db
     .select()
     .from(fiSessions)
-    .where(eq(fiSessions.status, 'PENDING'))
-    .limit(10);
+    .where(inArray(fiSessions.id, claimedIds));
 
   for (const session of pending) {
-    await db
-      .update(fiSessions)
-      .set({ status: 'PROCESSING' })
-      .where(eq(fiSessions.id, session.id));
 
     const [consentRows, wsRows] = await Promise.all([
       db.select().from(consents).where(eq(consents.id, session.consentId)).limit(1),

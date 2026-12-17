@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { eq, and } from 'drizzle-orm';
+import { eq, and, asc } from 'drizzle-orm';
+import { z } from 'zod';
 import {
   AuthTokenRequestSchema,
   WorkspaceUpdateSchema,
@@ -8,14 +11,21 @@ import {
   ERROR_CODES,
 } from '@opensetu/shared';
 import type { DbConnection } from '../../db/client.js';
-import { workspaces, authTokens } from '../../db/schema.js';
-import { resetAllAndReseed, sha256Hex, secretPreview } from '../../db/seed.js';
+import { workspaces, authTokens, apiRequestLogs, webhookDeliveries } from '../../db/schema.js';
+import {
+  DEFAULT_WORKSPACE_ID,
+  resetWorkspaceData,
+  seedPersonasForWorkspace,
+  sha256Hex,
+  secretPreview,
+} from '../../db/seed.js';
 import { authenticateRequest, type WorkspaceRow } from '../../middleware/auth.js';
 
 function serializeWorkspace(ws: WorkspaceRow) {
   return {
     id: ws.id,
     name: ws.name,
+    description: ws.description ?? null,
     clientId: ws.clientId,
     clientSecretPreview: ws.clientSecretPreview,
     productInstanceId: ws.productInstanceId,
@@ -135,15 +145,147 @@ export function registerWorkspaceRoutes(app: FastifyInstance, conn: DbConnection
     };
   });
 
-  // Reset entire sandbox state cleanly
+  // Project-scoped reset (wipes & re-seeds ONLY active workspace)
   app.post('/api/v2/sim/reset', async (request) => {
-    await authenticateRequest(db, request, undefined as never, {
+    const ws = await authenticateRequest(db, request, undefined as never, {
       allowConsoleBypass: true,
     });
-    await resetAllAndReseed(conn);
+    await resetWorkspaceData(db, ws.id);
     return {
       status: 'RESET_COMPLETE',
-      workspaceId: 'dev_sandbox_01',
+      workspaceId: ws.id,
     };
+  });
+
+  // --- Multi-Project Management APIs ---
+  app.get('/api/v2/projects', async () => {
+    const rows = await db.select().from(workspaces).orderBy(asc(workspaces.createdAt));
+    const projects = [];
+    for (const ws of rows) {
+      const reqRows = await db
+        .select({ id: apiRequestLogs.id })
+        .from(apiRequestLogs)
+        .where(eq(apiRequestLogs.workspaceId, ws.id));
+      const whRows = await db
+        .select({ id: webhookDeliveries.id })
+        .from(webhookDeliveries)
+        .where(eq(webhookDeliveries.workspaceId, ws.id));
+      projects.push({
+        ...serializeWorkspace(ws),
+        requestCount: reqRows.length,
+        webhookCount: whRows.length,
+      });
+    }
+    return { projects };
+  });
+
+  app.post('/api/v2/projects', async (request, reply) => {
+    const body = z
+      .object({
+        name: z.string().min(1).max(100),
+        description: z.string().max(300).optional(),
+      })
+      .parse(request.body);
+
+    const slug = body.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 14) || 'proj';
+    const rand = crypto.randomBytes(4).toString('hex');
+    const id = `proj_${crypto.randomBytes(6).toString('hex')}`;
+    const clientId = `cli_${slug}_${rand}`;
+    const clientSecret = `sec_${crypto.randomBytes(12).toString('hex')}`;
+    const productInstanceId = `pi_${slug}_${rand}`;
+    const webhookSecret = `whsec_${crypto.randomBytes(12).toString('hex')}`;
+    const port = Number(process.env.PORT || 4000);
+
+    const [created] = await db
+      .insert(workspaces)
+      .values({
+        id,
+        name: body.name.trim(),
+        description: body.description?.trim() ?? null,
+        clientId,
+        clientSecretHash: sha256Hex(clientSecret),
+        clientSecretPreview: secretPreview(clientSecret),
+        productInstanceId,
+        webhookUrl: `http://localhost:${port}/api/v2/sim/webhook-sink/${id}`,
+        webhookSecret,
+        cryptoMode: 'PLAIN_SANDBOX',
+        qrScanMode: 'STANDARD_UPI',
+        latencyMs: 0,
+        chaosRate: '0',
+        fastForwardPreDebit: true,
+      })
+      .returning();
+
+    await seedPersonasForWorkspace(db, created.id);
+
+    return reply.status(201).send({
+      project: serializeWorkspace(created),
+      clientSecret,
+      webhookSecret,
+    });
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/v2/projects/:id', async (request) => {
+    const body = z
+      .object({
+        name: z.string().min(1).max(100).optional(),
+        description: z.string().max(300).nullable().optional(),
+      })
+      .parse(request.body);
+
+    const [updated] = await db
+      .update(workspaces)
+      .set({
+        ...(body.name !== undefined ? { name: body.name.trim() } : {}),
+        ...(body.description !== undefined ? { description: body.description } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(workspaces.id, request.params.id))
+      .returning();
+
+    if (!updated) {
+      throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'Project not found');
+    }
+    return { project: serializeWorkspace(updated) };
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/v2/projects/:id', async (request) => {
+    const targetId = request.params.id;
+    if (targetId === DEFAULT_WORKSPACE_ID) {
+      throw new OpenSetuError(
+        409,
+        ERROR_CODES.CANNOT_DELETE_LAST_PROJECT,
+        'Cannot delete the built-in default workspace.',
+      );
+    }
+
+    const allWs = await db.select({ id: workspaces.id }).from(workspaces);
+    if (allWs.length <= 1) {
+      throw new OpenSetuError(
+        409,
+        ERROR_CODES.CANNOT_DELETE_LAST_PROJECT,
+        'Cannot delete the last remaining project.',
+      );
+    }
+
+    const [deleted] = await db
+      .delete(workspaces)
+      .where(eq(workspaces.id, targetId))
+      .returning();
+
+    if (!deleted) {
+      throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'Project not found');
+    }
+
+    const esignWsDir = path.resolve(process.env.ESIGN_DIR || './data/esign', targetId);
+    if (fs.existsSync(esignWsDir)) {
+      fs.rmSync(esignWsDir, { recursive: true, force: true });
+    }
+
+    return { deleted: true, id: targetId };
   });
 }

@@ -1,4 +1,7 @@
-# OpenSetu
+# Trestle
+
+> [!CAUTION]
+> **SIMULATOR ONLY:** Trestle is an offline developer/educational sandbox with no affiliation to RBI, ReBIT, NPCI, UIDAI, or Setu (Pine Labs). Never use with real customer PII or live financial credentials.
 
 **100% Offline, Self-Hosted Indian FinTech Infrastructure Simulator** inspired by Setu (Pine Labs), ReBIT Account Aggregator v2.0, NPCI UPI, Data Gateway KYC/eSign/DigiLocker, and Bharat Connect (BBPS).
 
@@ -8,9 +11,26 @@
 
 ---
 
+## Visual Tour
+
+![Trestle Live Demo](docs/assets/live-demo.gif)
+
+| Surface | Preview |
+| :--- | :--- |
+| **OpenBridge Mission Control** — Workspace credentials, quick-start SDK downloads, and 100% offline badge | ![Mission Control](docs/assets/mission-control.png) |
+| **Interactive Workbench & HTTP Inspector** — Live AA, UPI, KYC/eSign, and BBPS flows with JWS/HMAC payload inspection | ![Workbench Inspector](docs/assets/workbench-inspector.png) |
+| **MockPay & Virtual UPI Scanner** — Dynamic QR PNG generation, QR image upload (`jsqr`), and UPI Collect inbox | ![MockPay Scanner](docs/assets/mockpay-scanner.png) |
+| **ReBIT Crypto Playground** — Live ECDH P-256 + HKDF-SHA256 + AES-256-GCM decryptor & JWS verifier | ![Crypto Playground](docs/assets/crypto-playground.png) |
+
+*(See [`docs/assets/CAPTURE_GUIDE.md`](docs/assets/CAPTURE_GUIDE.md) for capturing these screenshots before publishing.)*
+
+---
+
 ## 60-Second Quickstart
 
 ```bash
+git clone https://github.com/SGcpu/Trestle.git
+cd Trestle
 npm install
 npm run dev
 ```
@@ -32,7 +52,9 @@ Open **`http://localhost:4000`** for OpenBridge Mission Control.
 
 ## Connect Your App & Setu Compatibility
 
-OpenSetu exposes Setu-compatible route aliases (`/consents`, `/sessions`, `/api/verify/pan`, `/api/verify/ban`, `/api/verify/ban/reverse`), an auto-generated **OpenAPI 3.1** spec, and downloadable zero-dependency Starter SDKs:
+Includes drop-in compatibility aliases for Setu-style AA & Data Gateway routes so you can test locally and swap to production providers with a single `BASE_URL` change.
+
+Trestle exposes Setu-compatible route aliases (`/consents`, `/sessions`, `/api/verify/pan`, `/api/verify/ban`, `/api/verify/ban/reverse`), an auto-generated **OpenAPI 3.1** spec, and downloadable zero-dependency Starter SDKs:
 
 - `GET http://localhost:4000/openapi.json`
 - `GET http://localhost:4000/api/v2/sdk/typescript` (`opensetu-client.ts`)
@@ -70,8 +92,16 @@ OpenSetu exposes Setu-compatible route aliases (`/consents`, `/sessions`, `/api/
 
 ## PostgreSQL / pgAdmin Mode (Optional)
 
-By default OpenSetu persists to `./data/opensetu-pg` via PGlite. To connect to an external PostgreSQL 16 instance:
+By default Trestle persists to `./data/opensetu-pg` via PGlite. To connect to an external PostgreSQL 16 instance:
 
 ```bash
 DATABASE_URL=postgres://postgres:postgres@localhost:5432/opensetu npm run dev
 ```
+
+---
+
+## Contributing, Security & License
+
+- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) for adding new Mock FIPs, deterministic Personas, or BBPS Billers.
+- **Security:** See [SECURITY.md](SECURITY.md) for non-production boundaries and private vulnerability reporting.
+- **License:** Released under the [Apache License 2.0](LICENSE).

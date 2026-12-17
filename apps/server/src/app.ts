@@ -26,6 +26,7 @@ import { registerRpdAndDigilockerRoutes, processRpdRefunds } from './modules/kyc
 import { registerBbpsRoutes } from './modules/bbps/routes.js';
 import { registerCryptoPlaygroundRoutes } from './modules/crypto/routes.js';
 import { registerObservabilityRoutes } from './modules/observability/routes.js';
+import { registerExportRoutes } from './modules/observability/exports.js';
 import { registerDxRoutes } from './modules/dx/routes.js';
 import { extractResourceId, inferRailFromPath, observabilityHub } from './modules/observability/hub.js';
 import { apiRequestLogs } from './db/schema.js';
@@ -143,7 +144,8 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltApp>
         urlPath.endsWith('/source-pdf') ||
         urlPath.endsWith('/signed-pdf') ||
         urlPath === '/api/v2/stream/events' ||
-        urlPath.startsWith('/api/v2/sdk/'));
+        urlPath.startsWith('/api/v2/sdk/') ||
+        urlPath.startsWith('/api/v2/export/'));
     if (
       isBrowserAsset &&
       !request.headers.authorization &&
@@ -151,6 +153,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltApp>
       !request.headers['x-opensetu-console']
     ) {
       request.headers['x-opensetu-console'] = '1';
+      const qWs = (request.query as { workspaceId?: string }).workspaceId;
+      if (qWs) {
+        request.headers['x-opensetu-workspace-id'] = qWs;
+      }
     }
 
     const ws = await authenticateRequest(conn.db, request, reply, {
@@ -255,6 +261,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltApp>
         await conn.db.insert(apiRequestLogs).values(logEntry);
         observabilityHub.emitEvent('api.request', logEntry);
         observabilityHub.emitEvent('topology.pulse', {
+          workspaceId: logEntry.workspaceId,
           rail: inferRailFromPath(urlPath),
           method: request.method,
           path: urlPath,
@@ -360,6 +367,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltApp>
   registerBbpsRoutes(app, conn);
   registerCryptoPlaygroundRoutes(app, conn);
   registerObservabilityRoutes(app, conn);
+  registerExportRoutes(app);
   registerDxRoutes(app);
 
   if (options.mountFrontend) {

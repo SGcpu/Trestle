@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Play, Copy, Check } from 'lucide-react';
+import { Play, Copy, Check, Download } from 'lucide-react';
 import { apiFetch } from '../../api';
 import { useWorkbench } from '../../context/WorkbenchContext';
 
@@ -12,7 +12,7 @@ interface OpenApiOp {
 }
 
 export function ApiExplorerPage() {
-  const { inspectObject } = useWorkbench();
+  const { inspectObject, activeProjectId } = useWorkbench();
   const [ops, setOps] = useState<OpenApiOp[]>([]);
   const [selected, setSelected] = useState<OpenApiOp | null>(null);
   const [pathInput, setPathInput] = useState('');
@@ -97,11 +97,27 @@ export function ApiExplorerPage() {
 
   return (
     <div className="max-w-7xl space-y-4">
-      <div>
-        <h1 className="text-xl font-bold">Offline OpenAPI 3.1 Explorer</h1>
-        <p className="text-xs text-[var(--text-secondary)]">
-          Auto-generated from <code className="text-emerald-400">/openapi.json</code>. Execute live requests and copy snippets.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold">Offline OpenAPI 3.1 Explorer</h1>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Auto-generated from <code className="text-emerald-400">/openapi.json</code>. Execute live requests and copy snippets.
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <a
+            href={`/api/v2/export/postman?workspaceId=${encodeURIComponent(activeProjectId)}`}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs font-mono"
+          >
+            <Download className="w-3.5 h-3.5 text-amber-400" /> Download Postman
+          </a>
+          <a
+            href={`/api/v2/export/bruno?workspaceId=${encodeURIComponent(activeProjectId)}`}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs font-mono"
+          >
+            <Download className="w-3.5 h-3.5 text-cyan-400" /> Download Bruno
+          </a>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

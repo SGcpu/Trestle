@@ -58,7 +58,7 @@ export function DigiLockerFlow() {
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-[420px] mb-2 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
         <span className="font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-          OpenSetu Simulator Sandbox
+          Trestle Simulator Sandbox
         </span>
         <Link to="/" className="inline-flex items-center gap-1 hover:text-[var(--text-primary)]">
           <ArrowLeft className="w-3 h-3" /> Return to OpenBridge

@@ -5,7 +5,7 @@ import { apiFetch } from '../../api';
 import { useWorkbench } from '../../context/WorkbenchContext';
 
 export function SimulatorsPage({ defaultTab = 'AA' }: { defaultTab?: 'AA' | 'UPI' | 'KYC' | 'BBPS' }) {
-  const { inspectObject } = useWorkbench();
+  const { inspectObject, activeProjectId } = useWorkbench();
   const [tab, setTab] = useState<'AA' | 'UPI' | 'KYC' | 'BBPS'>(defaultTab);
 
   useEffect(() => {
@@ -21,7 +21,7 @@ export function SimulatorsPage({ defaultTab = 'AA' }: { defaultTab?: 'AA' | 'UPI
 
   // --- UPI State ---
   const [qrPayeeVpa, setQrPayeeVpa] = useState('merchant@openupi');
-  const [qrPayeeName, setQrPayeeName] = useState('OpenSetu Coffee');
+  const [qrPayeeName, setQrPayeeName] = useState('Trestle Coffee');
   const [qrAmount, setQrAmount] = useState('499.00');
   const [qrTpvAcc, setQrTpvAcc] = useState('');
   const [qrTpvIfsc, setQrTpvIfsc] = useState('');
@@ -264,12 +264,12 @@ export function SimulatorsPage({ defaultTab = 'AA' }: { defaultTab?: 'AA' | 'UPI
             </div>
             {qrResult && (
               <div className="p-4 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] flex flex-col sm:flex-row items-center gap-4 text-xs">
-                <img src={qrResult.qrImageUrl} alt="UPI QR" className="w-36 h-36 rounded bg-white p-1" />
+                <img src={`${qrResult.qrImageUrl}?workspaceId=${encodeURIComponent(activeProjectId)}`} alt="UPI QR" className="w-36 h-36 rounded bg-white p-1" />
                 <div className="space-y-2 flex-1 min-w-0">
                   <div className="flex items-center gap-2"><span>QR ID:</span> <IdChip id={qrResult.id} /></div>
                   <div className="font-mono text-[11px] text-[var(--text-muted)] break-all">{qrResult.upiUri}</div>
                   <div className="flex gap-2">
-                    <a href={qrResult.qrImageUrl} download={`${qrResult.id}.png`} className="px-3 py-1.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">Download PNG</a>
+                    <a href={`${qrResult.qrImageUrl}?workspaceId=${encodeURIComponent(activeProjectId)}`} download={`${qrResult.id}.png`} className="px-3 py-1.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)]">Download PNG</a>
                     <a href={qrResult.hostedPayUrl} target="_blank" rel="noreferrer" className="px-3 py-1.5 rounded bg-indigo-600 text-white">Open MockPay Checkout</a>
                   </div>
                 </div>

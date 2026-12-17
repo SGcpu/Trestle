@@ -1,6 +1,6 @@
 export function buildOpenApiSpec(serverUrl: string) {
   const errResponse = {
-    description: 'Canonical OpenSetu Error Envelope',
+    description: 'Canonical Trestle Error Envelope',
     content: {
       'application/json': {
         schema: {
@@ -35,12 +35,12 @@ export function buildOpenApiSpec(serverUrl: string) {
   return {
     openapi: '3.1.0',
     info: {
-      title: 'OpenSetu — Indian FinTech Infrastructure Simulator API',
+      title: 'Trestle — Indian FinTech Infrastructure Simulator API',
       version: '2.0.0',
       description:
         '100% offline, self-hosted Indian FinTech simulator (Account Aggregator ReBIT v2.0, NPCI UPI QR/Collect/AutoPay/Refunds, KYC/PAN/Penny-Drop/Reverse Penny Drop/DigiLocker/eSign, BBPS, and Signed Webhooks).',
     },
-    servers: [{ url: serverUrl, description: 'Local OpenSetu Simulator' }],
+    servers: [{ url: serverUrl, description: 'Local Trestle Simulator' }],
     components: {
       securitySchemes: {
         BearerAuth: { type: 'http', scheme: 'bearer' },

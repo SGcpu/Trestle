@@ -160,6 +160,7 @@ export async function listPersonasWithAccounts(db: AppDatabase, workspaceId: str
 export async function injectTransactionAndRebalance(
   db: AppDatabase,
   params: {
+    workspaceId?: string;
     accountId: string;
     type: 'CREDIT' | 'DEBIT';
     mode: 'UPI' | 'NEFT' | 'IMPS' | 'ATM' | 'CARD' | 'ACH' | 'INTEREST' | 'FT' | 'OTHERS';
@@ -178,6 +179,17 @@ export async function injectTransactionAndRebalance(
     throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, `Account ${params.accountId} not found`);
   }
   const account = accRows[0];
+
+  if (params.workspaceId) {
+    const custRows = await db
+      .select({ workspaceId: mockCustomers.workspaceId })
+      .from(mockCustomers)
+      .where(eq(mockCustomers.id, account.customerId))
+      .limit(1);
+    if (custRows.length === 0 || custRows[0].workspaceId !== params.workspaceId) {
+      throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, `Account ${params.accountId} not found in workspace`);
+    }
+  }
   const amountPaise = inrStringToPaise(params.amountInr);
   if (amountPaise <= 0n) {
     throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, 'Transaction amount must be positive');

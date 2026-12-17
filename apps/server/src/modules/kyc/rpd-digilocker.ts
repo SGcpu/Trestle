@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import QRCode from 'qrcode';
-import { and, desc, eq, lte } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { OpenSetuError, ERROR_CODES, paiseToInrString } from '@opensetu/shared';
 import type { DbConnection } from '../../db/client.js';
@@ -16,11 +16,22 @@ const VPA_REGEX = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/;
 export async function processRpdRefunds(conn: DbConnection): Promise<void> {
   const { db } = conn;
   const now = new Date();
-  const due = await db
-    .select()
-    .from(reversePennyDrops)
-    .where(and(eq(reversePennyDrops.status, 'VERIFIED'), lte(reversePennyDrops.refundAfter, now)))
-    .limit(10);
+  const claimed = await db.execute(sql`
+    UPDATE reverse_penny_drops
+    SET status = 'REFUNDED', updated_at = NOW()
+    WHERE id IN (
+      SELECT id FROM reverse_penny_drops
+      WHERE status = 'VERIFIED' AND refund_after <= NOW()
+      ORDER BY refund_after ASC
+      LIMIT 10
+      FOR UPDATE SKIP LOCKED
+    )
+    RETURNING id
+  `);
+  const claimedIds = (claimed.rows as Array<{ id: string }>).map((r) => r.id);
+  if (claimedIds.length === 0) return;
+
+  const due = await db.select().from(reversePennyDrops).where(inArray(reversePennyDrops.id, claimedIds));
 
   for (const rpd of due) {
     const refundUtr = `RFD${Math.floor(100000000000 + Math.random() * 899999999999)}`;

@@ -1,0 +1,56 @@
+name: Trestle CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify-matrix:
+    name: Build & Test (${{ matrix.os }}, Node ${{ matrix.node-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node-version: [22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+
+  rebit-python-interop:
+    name: Python ReBIT Interop (X25519 + AES-GCM + RS256 JWS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install cryptography
+      - run: npm ci
+      - run: npm run build
+      - name: Start OpenSetu & Run Python Interop Smoke Check
+        run: |
+          node apps/server/dist/index.js > /tmp/opensetu.log 2>&1 &
+          SRV_PID=$!
+          trap "kill $SRV_PID || true" EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:4000/health > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://localhost:4000/health
+          python scripts/verify-rebit-interop.py

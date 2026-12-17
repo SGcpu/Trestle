@@ -392,7 +392,23 @@ export function registerUpiRoutes(app: FastifyInstance, conn: DbConnection): voi
       });
     }
 
-    // Immediate SUCCESS
+    // Immediate SUCCESS — atomic conditional claim for DYNAMIC QR to prevent double-spend race
+    if (qr.qrType === 'DYNAMIC') {
+      const claimedQr = await db
+        .update(upiQrs)
+        .set({ status: 'PAID' })
+        .where(and(eq(upiQrs.id, qr.id), eq(upiQrs.workspaceId, ws.id), eq(upiQrs.status, 'ACTIVE')))
+        .returning();
+
+      if (claimedQr.length === 0) {
+        const latest = await db.select().from(upiQrs).where(eq(upiQrs.id, qr.id)).limit(1);
+        if (latest[0]?.status === 'EXPIRED') {
+          throw new OpenSetuError(409, ERROR_CODES.QR_EXPIRED, 'UPI QR has expired');
+        }
+        throw new OpenSetuError(409, ERROR_CODES.QR_ALREADY_PAID, 'Dynamic QR has already been paid');
+      }
+    }
+
     const rrn = generateRrn();
     const [paid] = await db
       .insert(upiPayments)
@@ -409,10 +425,6 @@ export function registerUpiRoutes(app: FastifyInstance, conn: DbConnection): voi
         settledAt: new Date(),
       })
       .returning();
-
-    if (qr.qrType === 'DYNAMIC') {
-      await db.update(upiQrs).set({ status: 'PAID' }).where(eq(upiQrs.id, qr.id));
-    }
 
     await enqueueWebhook(db, ws, 'PAYMENT_SUCCESS', {
       paymentId: paid.id,

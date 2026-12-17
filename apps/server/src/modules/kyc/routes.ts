@@ -68,8 +68,9 @@ export function jaroWinklerScore(s1Raw: string, s2Raw: string): number {
   return Math.round(jw * 100);
 }
 
-function getEsignDir(): string {
-  const dir = path.resolve(process.env.ESIGN_DIR || './data/esign');
+function getEsignDir(workspaceId?: string): string {
+  const base = path.resolve(process.env.ESIGN_DIR || './data/esign');
+  const dir = workspaceId ? path.join(base, workspaceId) : base;
   fs.mkdirSync(dir, { recursive: true });
   return dir;
 }
@@ -262,7 +263,7 @@ export function registerKycRoutes(app: FastifyInstance, conn: DbConnection): voi
 
     const id = `esg_${crypto.randomBytes(10).toString('hex')}`;
     const docHash = crypto.createHash('sha256').update(pdfBuffer).digest('hex');
-    const sourcePdfPath = path.join(getEsignDir(), `${id}-source.pdf`);
+    const sourcePdfPath = path.join(getEsignDir(ws.id), `${id}-orig.pdf`);
     fs.writeFileSync(sourcePdfPath, pdfBuffer);
 
     const [created] = await db
@@ -404,7 +405,7 @@ export function registerKycRoutes(app: FastifyInstance, conn: DbConnection): voi
     });
 
     const signedBytes = await pdfDoc.save();
-    const signedPdfPath = path.join(getEsignDir(), `${reqRow.id}-signed.pdf`);
+    const signedPdfPath = path.join(getEsignDir(ws.id), `${reqRow.id}-signed.pdf`);
     fs.writeFileSync(signedPdfPath, signedBytes);
 
     const [updated] = await db

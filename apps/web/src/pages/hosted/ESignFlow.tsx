@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { FileCheck2, Download, ShieldCheck, ArrowLeft } from 'lucide-react';
-import { apiFetch } from '../../api';
+import { apiFetch, getActiveProjectId } from '../../api';
 
 interface ESignReq {
   id: string;
@@ -61,7 +61,7 @@ export function ESignFlow() {
     <div className="min-h-screen bg-slate-950 text-slate-100 p-4 lg:p-8 flex flex-col items-center justify-center">
       <div className="w-full max-w-4xl mb-2 flex items-center justify-between text-[11px] text-slate-400">
         <span className="font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-          OpenSetu Simulator Sandbox
+          Trestle Simulator Sandbox
         </span>
         <Link to="/" className="inline-flex items-center gap-1 hover:text-slate-100">
           <ArrowLeft className="w-3 h-3" /> Return to OpenBridge
@@ -73,7 +73,7 @@ export function ESignFlow() {
           <div className="text-xs font-semibold text-slate-300 mb-2">Source PDF Preview</div>
           <iframe
             title="Source PDF"
-            src={`/api/v2/esign/requests/${reqData.id}/source-pdf`}
+            src={`/api/v2/esign/requests/${reqData.id}/source-pdf?workspaceId=${encodeURIComponent(getActiveProjectId())}`}
             className="w-full flex-1 min-h-[340px] rounded border border-slate-800 bg-white"
           />
         </div>
@@ -116,7 +116,7 @@ export function ESignFlow() {
               </div>
               <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
                 <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="accent-emerald-500" />
-                I consent to stamp the OpenSetu Simulated eSign Audit Certificate page.
+                I consent to stamp the Trestle Simulated eSign Audit Certificate page.
               </label>
               <button
                 onClick={handleSign}
@@ -132,7 +132,7 @@ export function ESignFlow() {
                 <span>Signed! Audit Certificate ID: <code className="font-mono">{reqData.auditCertificateId}</code></span>
               </div>
               <a
-                href={`/api/v2/esign/requests/${reqData.id}/signed-pdf`}
+                href={`/api/v2/esign/requests/${reqData.id}/signed-pdf?workspaceId=${encodeURIComponent(getActiveProjectId())}`}
                 className="w-full py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-2"
               >
                 <Download className="w-4 h-4" /> Download Signed PDF

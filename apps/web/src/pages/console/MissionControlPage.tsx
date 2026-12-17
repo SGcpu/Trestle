@@ -15,7 +15,7 @@ import { apiFetch } from '../../api';
 type SnippetLang = 'curl' | 'ts' | 'py' | 'go' | 'env';
 
 export function MissionControlPage() {
-  const { workspace, lastPulse, inspectObject } = useWorkbench();
+  const { workspace, lastPulse, inspectObject, activeProjectId } = useWorkbench();
   const navigate = useNavigate();
   const [lang, setLang] = useState<SnippetLang>('curl');
   const [copied, setCopied] = useState(false);
@@ -98,7 +98,7 @@ OPENSETU_WEBHOOK_SECRET=${workspace?.webhookSecret || 'whsec_opensetu_dev_01'}`,
         body: JSON.stringify({
           qrType: 'DYNAMIC',
           payeeVpa: 'merchant@openupi',
-          payeeName: 'OpenSetu Demo Store',
+          payeeName: 'Trestle Demo Store',
           amount: '499.00',
           note: 'Journey 2 Checkout',
         }),
@@ -189,7 +189,7 @@ OPENSETU_WEBHOOK_SECRET=${workspace?.webhookSecret || 'whsec_opensetu_dev_01'}`,
                 : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]'
             }`}
           >
-            <div className="text-xs font-semibold">OpenSetu Gateway</div>
+            <div className="text-xs font-semibold">Trestle Gateway</div>
             <div className="text-[11px] font-mono text-[var(--text-muted)] mt-0.5">Auth · Idempotency · Chaos</div>
           </div>
 
@@ -251,16 +251,28 @@ OPENSETU_WEBHOOK_SECRET=${workspace?.webhookSecret || 'whsec_opensetu_dev_01'}`,
           </div>
           <div className="flex flex-wrap gap-2">
             <a
-              href="/api/v2/sdk/typescript"
+              href={`/api/v2/sdk/typescript?workspaceId=${encodeURIComponent(activeProjectId)}`}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs font-mono"
             >
               <Download className="w-3.5 h-3.5 text-emerald-400" /> opensetu-client.ts
             </a>
             <a
-              href="/api/v2/sdk/python"
+              href={`/api/v2/sdk/python?workspaceId=${encodeURIComponent(activeProjectId)}`}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs font-mono"
             >
               <Download className="w-3.5 h-3.5 text-sky-400" /> opensetu_client.py
+            </a>
+            <a
+              href={`/api/v2/export/postman?workspaceId=${encodeURIComponent(activeProjectId)}`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs font-mono"
+            >
+              <Download className="w-3.5 h-3.5 text-amber-400" /> Download Postman
+            </a>
+            <a
+              href={`/api/v2/export/bruno?workspaceId=${encodeURIComponent(activeProjectId)}`}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs font-mono"
+            >
+              <Download className="w-3.5 h-3.5 text-cyan-400" /> Download Bruno
             </a>
             <a
               href="/openapi.json"

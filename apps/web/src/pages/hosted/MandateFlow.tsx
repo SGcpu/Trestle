@@ -49,7 +49,7 @@ export function MandateFlow() {
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-md mb-2 flex items-center justify-between text-[11px] text-slate-400">
         <span className="font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-          OpenSetu Simulator Sandbox
+          Trestle Simulator Sandbox
         </span>
         <Link to="/" className="inline-flex items-center gap-1 hover:text-slate-100">
           <ArrowLeft className="w-3 h-3" /> Return to OpenBridge

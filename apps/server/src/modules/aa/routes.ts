@@ -506,6 +506,7 @@ export function registerAaRoutes(app: FastifyInstance, conn: DbConnection): void
       .parse(request.body);
 
     return injectTransactionAndRebalance(db, {
+      workspaceId: request.workspace!.id,
       accountId: body.accountId,
       type: body.type,
       mode: body.mode,
@@ -526,8 +527,25 @@ export function registerAaRoutes(app: FastifyInstance, conn: DbConnection): void
         .parse(request.body ?? {});
 
       if (scenarioId === 'fraud_mule_burst') {
-        const targetAcc = body.accountId || 'acc_karan_yes';
+        let targetAcc = body.accountId;
+        if (!targetAcc) {
+          const karanCust = await db
+            .select()
+            .from(mockCustomers)
+            .where(and(eq(mockCustomers.workspaceId, ws.id), eq(mockCustomers.vua, '9876500006@openaa')))
+            .limit(1);
+          if (karanCust.length > 0) {
+            const accs = await db
+              .select()
+              .from(mockAccounts)
+              .where(eq(mockAccounts.customerId, karanCust[0].id))
+              .limit(1);
+            targetAcc = accs[0]?.id;
+          }
+        }
+        if (!targetAcc) throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'Target account not found');
         await injectTransactionAndRebalance(db, {
+          workspaceId: ws.id,
           accountId: targetAcc,
           type: 'CREDIT',
           mode: 'IMPS',
@@ -536,6 +554,7 @@ export function registerAaRoutes(app: FastifyInstance, conn: DbConnection): void
         });
         for (let i = 1; i <= 5; i++) {
           await injectTransactionAndRebalance(db, {
+            workspaceId: ws.id,
             accountId: targetAcc,
             type: 'DEBIT',
             mode: 'UPI',
@@ -553,8 +572,25 @@ export function registerAaRoutes(app: FastifyInstance, conn: DbConnection): void
       }
 
       if (scenarioId === 'emi_bounce_event') {
-        const targetAcc = body.accountId || 'acc_rohan_kotak';
+        let targetAcc = body.accountId;
+        if (!targetAcc) {
+          const rohanCust = await db
+            .select()
+            .from(mockCustomers)
+            .where(and(eq(mockCustomers.workspaceId, ws.id), eq(mockCustomers.vua, '9876500002@openaa')))
+            .limit(1);
+          if (rohanCust.length > 0) {
+            const accs = await db
+              .select()
+              .from(mockAccounts)
+              .where(eq(mockAccounts.customerId, rohanCust[0].id))
+              .limit(1);
+            targetAcc = accs[0]?.id;
+          }
+        }
+        if (!targetAcc) throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'Target account not found');
         await injectTransactionAndRebalance(db, {
+          workspaceId: ws.id,
           accountId: targetAcc,
           type: 'DEBIT',
           mode: 'ACH',
@@ -562,6 +598,7 @@ export function registerAaRoutes(app: FastifyInstance, conn: DbConnection): void
           narration: 'ACH D-BAJAJ FINSERV EMI-RETURNED',
         });
         const penalty = await injectTransactionAndRebalance(db, {
+          workspaceId: ws.id,
           accountId: targetAcc,
           type: 'DEBIT',
           mode: 'OTHERS',

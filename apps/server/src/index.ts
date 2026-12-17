@@ -26,7 +26,7 @@ async function main() {
 
   console.log('');
   console.log('==============================================================');
-  console.log('  OpenSetu — Offline Indian FinTech Infrastructure Simulator');
+  console.log('  Trestle — Offline Indian FinTech Infrastructure Simulator');
   console.log('==============================================================');
   console.log(`  Local Console : http://localhost:${port}`);
   console.log(`  LAN Access    : http://${lanIp}:${port}`);
@@ -37,6 +37,11 @@ async function main() {
   console.log('  Client ID         : cli_opensetu_dev_01');
   console.log('  Client Secret     : sec_opensetu_dev_secret_01');
   console.log('  Product Inst ID   : pi_opensetu_dev_01');
+  console.log('--------------------------------------------------------------');
+  console.log('  SIMULATOR ONLY: Trestle is an offline developer/educational');
+  console.log('  sandbox with no affiliation to RBI, ReBIT, NPCI, UIDAI, or');
+  console.log('  Setu (Pine Labs). Never use with real customer PII or live');
+  console.log('  financial credentials.');
   console.log('==============================================================');
   console.log('');
 
@@ -50,6 +55,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error('Failed to start OpenSetu:', err);
+  console.error('Failed to start Trestle:', err);
   process.exit(1);
 });

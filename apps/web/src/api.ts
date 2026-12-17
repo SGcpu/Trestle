@@ -1,9 +1,20 @@
+export const ACTIVE_PROJECT_STORAGE_KEY = 'opensetu-active-project';
+
+export function getActiveProjectId(): string {
+  return localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY) || 'dev_sandbox_01';
+}
+
+export function setActiveProjectId(id: string): void {
+  localStorage.setItem(ACTIVE_PROJECT_STORAGE_KEY, id);
+}
+
 export async function apiFetch<T = unknown>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
   const headers = new Headers(options.headers);
   headers.set('x-opensetu-console', '1');
+  headers.set('x-opensetu-workspace-id', getActiveProjectId());
   if (options.body && typeof options.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }

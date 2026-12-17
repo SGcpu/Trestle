@@ -96,8 +96,11 @@ export function registerObservabilityRoutes(app: FastifyInstance, conn: DbConnec
     return { cleared: true };
   });
 
-  // SSE Real-time Event Stream
+  // SSE Real-time Event Stream (scoped to active workspaceId)
   app.get('/api/v2/stream/events', async (request, reply) => {
+    const queryWs = (request.query as { workspaceId?: string }).workspaceId;
+    const targetWorkspaceId = queryWs || request.workspace?.id || 'dev_sandbox_01';
+
     reply.raw.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache',
@@ -106,10 +109,15 @@ export function registerObservabilityRoutes(app: FastifyInstance, conn: DbConnec
     });
 
     const sendSse = (evt: StreamEvent) => {
+      if (evt.data.workspaceId && evt.data.workspaceId !== targetWorkspaceId) {
+        return;
+      }
       reply.raw.write(`event: ${evt.type}\ndata: ${JSON.stringify(evt)}\n\n`);
     };
 
-    reply.raw.write(`event: connected\ndata: ${JSON.stringify({ ok: true, timestamp: new Date().toISOString() })}\n\n`);
+    reply.raw.write(
+      `event: connected\ndata: ${JSON.stringify({ ok: true, workspaceId: targetWorkspaceId, timestamp: new Date().toISOString() })}\n\n`,
+    );
 
     const onEvent = (evt: StreamEvent) => sendSse(evt);
     observabilityHub.on('event', onEvent);
