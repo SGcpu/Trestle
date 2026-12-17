@@ -1,0 +1,20 @@
+---
+title: PGlite & Local PostgreSQL (pgAdmin)
+description: Zero-setup WASM PGlite persistence vs connecting Trestle to an external PostgreSQL 16 instance.
+---
+
+# PGlite & Local PostgreSQL (pgAdmin)
+
+## Default Mode: Embedded WASM PGlite
+
+Out of the box, Trestle persists all workspaces, personas, consents, ledgers, QRs, and logs into `./data/opensetu-pg` using `@electric-sql/pglite`. Zero database installation is required.
+
+## External PostgreSQL 16 + pgAdmin Mode
+
+To inspect tables (`BIGINT` paise columns, `JSONB` payloads) directly in **pgAdmin** or **psql**, pass `DATABASE_URL`:
+
+```bash
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/opensetu npm run dev
+```
+
+Trestle automatically runs Drizzle migrations and deterministic seeding on startup against the external Postgres database.

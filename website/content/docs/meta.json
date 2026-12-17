@@ -1,0 +1,16 @@
+{
+  "title": "Documentation",
+  "pages": [
+    "---Getting Started---",
+    "index",
+    "quickstart",
+    "architecture",
+    "projects",
+    "---Simulated FinTech Rails---",
+    "rails",
+    "---Engineering & Testing---",
+    "engineering",
+    "---Integration & Operations---",
+    "integration"
+  ]
+}

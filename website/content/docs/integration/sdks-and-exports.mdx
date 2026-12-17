@@ -1,0 +1,30 @@
+---
+title: SDKs, OpenAPI, Postman & Bruno
+description: Zero-dependency TypeScript & Python clients, OpenAPI 3.1 spec, Postman/Bruno collections, and Setu aliases.
+---
+
+# SDKs, OpenAPI, Postman & Bruno
+
+## Zero-Dependency Starter SDKs
+
+Download pre-configured clients wired to your active workspace credentials:
+
+- <EndpointBadge method="GET" path="/api/v2/sdk/typescript" /> (`opensetu-client.ts`)
+- <EndpointBadge method="GET" path="/api/v2/sdk/python" /> (`opensetu_client.py`)
+- <EndpointBadge method="GET" path="/api/v2/sdk/env" /> (`.env.opensetu`)
+
+## OpenAPI 3.1 & API Collections
+
+- <EndpointBadge method="GET" path="/openapi.json" /> — Live OpenAPI 3.1 specification
+- <EndpointBadge method="GET" path="/api/v2/export/postman" /> — Postman v2.1 collection with auto-chaining test scripts
+- <EndpointBadge method="GET" path="/api/v2/export/bruno" /> — Bruno-compatible collection JSON
+- <EndpointBadge method="GET" path="/api/v2/export/har" /> — HAR 1.2 inspector capture of recent requests
+
+## Setu Compatibility Aliases
+
+Swap `BASE_URL` between local Trestle and Setu-style routes with zero code changes:
+- `POST /consents` & `GET /consents/:id`
+- `POST /sessions` & `GET /sessions/:id`
+- `POST /api/verify/pan`
+- `POST /api/verify/ban`
+- `POST /api/verify/ban/reverse`

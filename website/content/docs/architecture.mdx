@@ -1,0 +1,28 @@
+---
+title: System Architecture & Guarantees
+description: Single-origin Fastify + React architecture, WASM PGlite, integer BIGINT paise accounting, and concurrency locks.
+---
+
+# System Architecture & Guarantees
+
+Trestle is engineered as a **single-origin Fastify v5 + React 19 application** on Port `4000`. All REST APIs, hosted user-facing flows (`/consent/:id`, `/sim/upi/*`, `/sim/digilocker/:id`, `/sim/esign/:id`), SSE live telemetry, and OpenBridge Mission Control share one process and one origin.
+
+## Storage & Zero `node-gyp` Guarantee
+
+- **Embedded WASM PostgreSQL:** Uses `@electric-sql/pglite` persisting to `./data/opensetu-pg`, requiring zero native C++ addons.
+- **External PostgreSQL 16 Parity:** Set `DATABASE_URL=postgres://...` to run against external PostgreSQL with identical Drizzle ORM schemas.
+
+## Integer `BIGINT` Paise Accounting
+
+All monetary balances, transactions, UPI payments, and partial refunds are stored and computed in **integer paise (`BIGINT`)** (`₹100.50` = `10050n`). Every seeded and injected ledger strictly enforces:
+
+```text
+openingBalancePaise + sum(creditPaise) - sum(debitPaise) === closingBalancePaise
+```
+
+## Atomic Concurrency & Hygiene
+
+- **Dynamic QR Double-Spend Guard:** Concurrent `POST /api/v2/sim/upi/pay` requests on the same Dynamic QR use atomic `UPDATE ... WHERE status = 'ACTIVE'` row locking—only the first succeeds (`200 PAID`), while concurrent contenders receive `409 QR_ALREADY_PAID`.
+- **Idempotency-Key Cache:** `IN_FLIGHT` locking prevents duplicate execution during concurrent retries and replays cached JSON responses with `x-idempotent-replayed: true`.
+- **Storage Hygiene Reaper:** Automatically caps `api_request_logs` to 1,000 rows per workspace, prunes expired `auth_tokens`, and cleans up orphaned eSign PDFs.
+- **SSE Live Event Hub:** Broadcasts real-time API pulses to Mission Control via `GET /api/v2/stream/events`.

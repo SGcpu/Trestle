@@ -1,0 +1,29 @@
+---
+title: Mock Personas & Scenario Presets
+description: Reference of all 8 seeded Indian financial personas, narration grammar, and 1-click scenario presets.
+---
+
+# Mock Personas & Scenario Presets
+
+Trestle deterministically seeds **8 Indian financial personas** using a seeded PRNG (`mulberry32`) and integer paise accounting so every `POST /api/v2/sim/reset` reproduces identical ledgers.
+
+| VUA | Name | Profile &amp; FI Types |
+| :--- | :--- | :--- |
+| `9876543210@openaa` | **Aarav Deshmukh** | Salaried Tech (`DEPOSIT`, `TERM_DEPOSIT`, `MUTUAL_FUNDS`, `EQUITIES`, `NPS`) |
+| `9876500001@openaa` | **Priya Nair** | MSME / Freelance Studio (`DEPOSIT`, `GST` with 12M `GSTR1`/`GSTR3B`) |
+| `9876500002@openaa` | **Rohan Kulkarni** | High-Risk / Over-Leveraged (`DEPOSIT` >62% FOIR, bounced ACH EMIs) |
+| `9876500003@openaa` | **Meera Joshi** | New-to-Bank / Empty (`DEPOSIT` ₹500.00 balance, 0 txns) |
+| `9876500004@openaa` | **Vikram Yadav** | Gig Economy (`DEPOSIT` daily payouts, `RECURRING_DEPOSIT`) |
+| `9876500005@openaa` | **Ananya Singhania** | HNI Multi-Asset (`DEPOSIT`, `TERM_DEPOSIT`, `EQUITIES`, `MUTUAL_FUNDS`, `NPS`, `INSURANCE_POLICIES`) |
+| `9876500006@openaa` | **Karan Verma** | Fraud / Mule Pattern (`DEPOSIT` dormancy + split-debit bursts) |
+| `9876500007@openaa` | **Suresh Kulkarni** | Retiree / Pensioner (`DEPOSIT`, Senior `TERM_DEPOSIT`, `INSURANCE_POLICIES`) |
+
+## 1-Click Scenario Presets
+
+<EndpointBadge method="POST" path="/api/v2/sim/scenarios/:scenarioId" />
+
+Trigger predefined edge-case scenarios:
+- `fraud_mule_burst` — Simulates rapid split-debit mule activity on `Karan Verma`
+- `bank_outage_partial` — Marks `HDFC-FIP` offline so sessions yield `PARTIAL`
+- `emi_bounce_event` — Injects an ACH EMI bounce + penal charge
+- `webhook_retry_storm` — Fires test webhook events to exercise retry/backoff handling

@@ -1,0 +1,44 @@
+---
+title: Account Aggregator (ReBIT v2.0)
+description: Consents, hosted OTP approval, FI sessions, 8 ReBIT FI types, and 11 Mock FIPs.
+---
+
+# Account Aggregator (ReBIT v2.0)
+
+Trestle implements the full ReBIT Account Aggregator v2.0 lifecycle—from consent creation and hosted OTP approval to ECDH-encrypted FI session delivery.
+
+## Consent Lifecycle
+
+<StateFlow states={["PENDING", "APPROVED", "ACTIVE", "PAUSED / REVOKED"]} />
+
+## Endpoints
+
+<EndpointBadge method="POST" path="/api/v2/consents" />
+<EndpointBadge method="GET" path="/api/v2/consents/:id" />
+<EndpointBadge method="POST" path="/api/v2/consents/:id/pause" />
+<EndpointBadge method="POST" path="/api/v2/consents/:id/resume" />
+<EndpointBadge method="POST" path="/api/v2/consents/:id/revoke" />
+<EndpointBadge method="POST" path="/api/v2/sessions" />
+<EndpointBadge method="GET" path="/api/v2/sessions/:id" />
+
+Setu compatibility aliases are also exposed at `/consents`, `/consents/:id`, `/sessions`, and `/sessions/:id`.
+
+## Hosted Consent Approval
+
+Open the returned `redirectUrl` (`/consent/:id`) in your browser, enter Sandbox OTP **`123456`**, select which Mock FIP accounts to link, and click **Approve**.
+
+## 8 Supported ReBIT FI Types
+
+1. `DEPOSIT` — Savings & Current accounts with 12-month Indian bank narrations
+2. `TERM_DEPOSIT` — Fixed deposits with maturity & senior-citizen rates
+3. `RECURRING_DEPOSIT` — Monthly RD installments
+4. `MUTUAL_FUNDS` — Folio holdings & NAV valuation
+5. `EQUITIES` — CDSL/NSDL demat holdings & LTP
+6. `NPS` — Tier-1 & Tier-2 pension balances
+7. `GST` — 12 months of `GSTR1` & `GSTR3B` returns (`GSTN-FIP`)
+8. `INSURANCE_POLICIES` — Term, health, and 80C/80D policy metadata
+
+## Mock FIP Outages & Live Transaction Injection
+
+- **Simulate Bank Downtime:** `PATCH /api/v2/sim/fip/institutions/:id` with `{ "status": "OFFLINE" }` causes FI sessions to return `PARTIAL` with only healthy FIPs delivered.
+- **Inject Live Transactions:** `POST /api/v2/sim/fip/inject-transaction` atomically updates an account's `BIGINT` balance and emits fresh ledger entries.

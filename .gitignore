@@ -2,6 +2,11 @@ node_modules/
 dist/
 data/
 coverage/
+.next/
+.source/
+out/
+.vercel/
+*.tsbuildinfo
 .env
 .env.*
 !.env.example
@@ -9,3 +14,4 @@ coverage/
 *.timestamp-*.mjs
 .DS_Store
 tobedone.md
+TRESTLE_WEB_DOCS_SPEC.md

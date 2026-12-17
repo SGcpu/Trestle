@@ -1,0 +1,36 @@
+---
+title: KYC, Reverse Penny Drop, DigiLocker & eSign
+description: ₹1 Reverse Penny Drop, PAN, Bank Penny-Drop, VPA, GSTIN, IFSC, Mock DigiLocker, and PDF eSign.
+---
+
+# KYC, Reverse Penny Drop, DigiLocker & eSign
+
+## ₹1 Reverse Penny Drop (RPD)
+
+<StateFlow states={["CREATED", "VERIFIED", "REFUNDED"]} />
+
+<EndpointBadge method="POST" path="/api/v2/verify/reverse-penny-drop" />
+
+Alias: `POST /api/verify/ban/reverse`. Opens a ₹1.00 UPI checkout at `/sim/upi/rpd/:id`. Once paid, Trestle extracts the payer's verified bank account & IFSC, fires `rpd.verified`, and automatically refunds ₹1.00 (`REFUNDED` + `rpd.refunded` webhook) after 1.5 seconds.
+
+## Instant Verification Endpoints
+
+- **PAN Verification:** <EndpointBadge method="POST" path="/api/v2/verify/pan" /> (alias `/api/verify/pan`)
+- **Bank Penny-Drop:** <EndpointBadge method="POST" path="/api/v2/verify/bank-account" /> (alias `/api/verify/ban`)
+- **UPI VPA Validation:** <EndpointBadge method="POST" path="/api/v2/verify/vpa" />
+- **GSTIN Lookup:** <EndpointBadge method="POST" path="/api/v2/verify/gstin" />
+- **Offline IFSC Directory:** <EndpointBadge method="GET" path="/api/v2/verify/ifsc/:code" />
+
+## Mock DigiLocker (Synthetic Fixtures Only)
+
+<EndpointBadge method="POST" path="/api/v2/digilocker/requests" />
+<EndpointBadge method="GET" path="/api/v2/digilocker/requests/:id" />
+
+Directs users to `/sim/digilocker/:id` (OTP `123456`) to consent to synthetic documents (`SIM-DL-USER-01`, `DL-MH02-2020-0019283`).
+
+## Local PDF eSign (`pdf-lib`)
+
+<EndpointBadge method="POST" path="/api/v2/esign/requests" />
+<EndpointBadge method="GET" path="/api/v2/esign/requests/:id/signed-pdf" />
+
+Renders a consent flow at `/sim/esign/:id` (synthetic signer `SIM-VID-0001`, OTP `123456`) and stamps a real downloadable Audit Certificate page onto the PDF using `pdf-lib`.

@@ -1,0 +1,71 @@
+---
+title: 60-Second Quickstart
+description: Clone Trestle, boot localhost:4000, and run your first Account Aggregator and UPI QR requests.
+---
+
+# 60-Second Quickstart
+
+## Prerequisites
+
+- **Node.js 22+** (zero Python or C++ `node-gyp` build tools required)
+- **Git**
+
+## 1. Clone & Start
+
+```bash
+git clone https://github.com/SGcpu/Trestle.git
+cd Trestle
+npm install
+npm run dev
+```
+
+Open **`http://localhost:4000`** to access **OpenBridge Mission Control**.
+
+## 2. Default Sandbox Credentials (`dev_sandbox_01`)
+
+| Header / Field | Value |
+| :--- | :--- |
+| **Base URL** | `http://localhost:4000` |
+| **`x-client-id`** | `cli_opensetu_dev_01` |
+| **`x-client-secret`** | `sec_opensetu_dev_secret_01` |
+| **`x-product-instance-id`** | `pi_opensetu_dev_01` |
+| **`webhookSecret` (HMAC-SHA256)** | `whsec_opensetu_dev_01` |
+| **Sandbox OTP** | `123456` |
+
+## 3. Fire Your First Requests
+
+### Create an AA Consent
+
+<EndpointBadge method="POST" path="/api/v2/consents" />
+
+```bash
+curl -X POST http://localhost:4000/api/v2/consents \
+  -H "Content-Type: application/json" \
+  -H "x-client-id: cli_opensetu_dev_01" \
+  -H "x-client-secret: sec_opensetu_dev_secret_01" \
+  -H "x-product-instance-id: pi_opensetu_dev_01" \
+  -d '{
+    "vua": "9876543210@openaa",
+    "fiTypes": ["DEPOSIT", "MUTUAL_FUNDS"],
+    "purpose": { "code": "101", "text": "Wealth Management" },
+    "dataRange": { "from": "2025-12-01T00:00:00Z", "to": "2026-12-17T00:00:00Z" }
+  }'
+```
+
+### Generate a Dynamic UPI QR
+
+<EndpointBadge method="POST" path="/api/v2/payments/qr" />
+
+```bash
+curl -X POST http://localhost:4000/api/v2/payments/qr \
+  -H "Content-Type: application/json" \
+  -H "x-client-id: cli_opensetu_dev_01" \
+  -H "x-client-secret: sec_opensetu_dev_secret_01" \
+  -H "x-product-instance-id: pi_opensetu_dev_01" \
+  -d '{
+    "payeeVpa": "merchant@openupi",
+    "payeeName": "Trestle Store",
+    "amount": "499.00",
+    "qrType": "DYNAMIC"
+  }'
+```

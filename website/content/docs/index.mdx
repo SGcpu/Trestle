@@ -1,0 +1,29 @@
+---
+title: Introduction to Trestle
+description: 100% offline, self-hosted Indian FinTech infrastructure simulator on localhost:4000.
+---
+
+# Introduction to Trestle
+
+**Trestle** is an open-source, 100% offline Indian FinTech infrastructure simulator built for local development, automated CI testing, and deterministic edge-case reproduction on **`http://localhost:4000`**.
+
+> **SIMULATOR ONLY:** Trestle has no affiliation with RBI, ReBIT, NPCI, UIDAI, or Setu (Pine Labs). Never use with real customer PII or live financial credentials.
+
+## What Trestle Solves
+
+Building Indian FinTech integrations normally requires waiting on sandbox onboarding, juggling separate portals for AA/UPI/KYC/BBPS, and hitting flaky shared test environments. Trestle replaces that friction with a single self-hosted Node.js + WASM PostgreSQL server:
+
+| Rail / Capability | What Trestle Simulates |
+| :--- | :--- |
+| **Account Aggregator (ReBIT v2.0)** | Consents, hosted OTP UI (`/consent/:id`), 11 Mock FIPs, 8 FI types, X25519 ECDH + AES-256-GCM, Detached JWS |
+| **NPCI UPI & MockPay** | Dynamic/Static QR PNGs, `LAN_WEB_SCAN`, TPV validation, Virtual Scanner (`jsqr`), Collect inbox, AutoPay mandates, partial `BIGINT` refunds |
+| **KYC, RPD, DigiLocker & eSign** | ₹1 Reverse Penny Drop + auto-refund, PAN, Bank Penny-Drop, VPA, GSTIN, offline IFSC, synthetic DigiLocker, `pdf-lib` eSign |
+| **Bharat Connect (BBPS)** | 10 seeded Indian billers across 5 categories (`ELECTRICITY`, `BROADBAND`, `LOAN_REPAYMENT`, `FASTAG`, `WATER`) |
+| **Developer Experience** | Setu-compatible route aliases, OpenAPI 3.1, TS/Python/`.env` Starter SDKs, Postman/Bruno/HAR exports, multi-project isolation |
+
+## Who Uses Trestle?
+
+- **PFM & Lending Teams:** Test AA consent flows, FOIR/DTI ratios, bounced EMIs, and `PARTIAL` FIP outages across 8 Indian personas.
+- **MSME & GST Platforms:** Fetch 12 months of reconciled `GSTR1`/`GSTR3B` returns alongside bank deposits.
+- **WealthTech & E-Commerce:** Validate TPV-bound UPI QRs, AutoPay mandates, and partial refund accounting in integer paise.
+- **Fraud & KYC Engineers:** Reproduce mule-account bursts (`9876500006@openaa`), PAN mismatches, and ₹1 Reverse Penny Drop flows.

@@ -1,0 +1,25 @@
+---
+title: Bharat Connect (BBPS)
+description: 10 seeded Indian billers across 5 categories with deterministic bill fetch and pay responses.
+---
+
+# Bharat Connect (BBPS)
+
+<EndpointBadge method="GET" path="/api/v2/bbps/billers" />
+<EndpointBadge method="POST" path="/api/v2/bbps/bills/fetch" />
+<EndpointBadge method="POST" path="/api/v2/bbps/bills/pay" />
+
+## 5 Seeded Biller Categories (10 Billers)
+
+- `ELECTRICITY` (e.g. `BESCOM`, `MSEDCL`)
+- `BROADBAND` (e.g. `AIRTEL_BB`, `ACT_FIBER`)
+- `LOAN_REPAYMENT`
+- `FASTAG`
+- `WATER`
+
+## Deterministic Consumer Numbers
+
+- Ending in **`000`** → `404 NO_OUTSTANDING_BILL`
+- Ending in **`999`** → `503 BILLER_UNAVAILABLE`
+- Ending in **`888`** (on `/pay`) → `422 BBPS_PAYMENT_FAILED`
+- Any other consumer number → Returns a realistic due bill in integer paise and settles cleanly with a BBPS reference ID.

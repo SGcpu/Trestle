@@ -1,0 +1,33 @@
+---
+title: ReBIT Cryptography (ECDH + JWS)
+description: X25519 ECDH, 32B Nonce XOR, HKDF-SHA256, AES-256-GCM, Detached RS256 JWS, and Python interop.
+---
+
+# ReBIT Cryptography (ECDH + JWS)
+
+Trestle supports two crypto modes per workspace:
+- **`PLAIN_SANDBOX`:** Returns readable JSON payloads for rapid debugging.
+- **`STRICT_REBIT`:** Enforces full ReBIT/Sahamati Rahasya X25519 ECDH + AES-256-GCM encryption and Detached JWS verification.
+
+## 4-Step Rahasya Encryption Pipeline
+
+<StateFlow states={["1. X25519 ECDH", "2. 32B Nonce XOR", "3. HKDF-SHA256", "4. AES-256-GCM"]} />
+
+1. **X25519 ECDH:** Parses 44-byte SPKI DER public keys and PKCS8 private keys via Node `node:crypto` (`diffieHellman`) to derive a 32-byte shared secret.
+2. **32-Byte Nonce XOR:** XORs the 32-byte FIP nonce with the 32-byte FIU nonce:
+   - First **20 bytes** → HKDF salt
+   - Last **12 bytes** → AES-256-GCM IV
+3. **HKDF-SHA256:** Derives the 32-byte symmetric encryption key (`crypto.hkdfSync('sha256', sharedSecret, salt, emptyInfo, 32)`).
+4. **AES-256-GCM:** Encrypts the FI JSON payload and appends the 16-byte authentication tag.
+
+## RFC 7515 Detached JWS (`b64: false`)
+
+Trestle signs and verifies `x-jws-signature` (`header..signature`) over raw request/response bytes using RS256 and publishes its public JWK at `GET /.well-known/jwks.json`.
+
+## Independent Python Interop Verification
+
+With Trestle running on `:4000`, verify cross-language compatibility using Python `cryptography`:
+
+```bash
+npm run test:interop
+```

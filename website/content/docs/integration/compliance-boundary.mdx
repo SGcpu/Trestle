@@ -1,0 +1,18 @@
+---
+title: Compliance & Production Migration
+description: Non-affiliation boundary and adapter checklist for migrating from Trestle to regulated production providers.
+---
+
+# Compliance & Production Migration
+
+> **SIMULATOR ONLY:** Trestle is an offline developer/educational sandbox with no affiliation to RBI, ReBIT, NPCI, UIDAI, or Setu (Pine Labs). Never use with real customer PII or live financial credentials.
+
+## Synthetic Fixtures Only
+
+All Aadhaar/VID tokens (`SIM-VID-0001`), DigiLocker IDs (`SIM-DL-USER-01`, `DL-MH02-2020-0019283`), PANs, bank accounts, and cryptographic keys (`opensetu-rs256-v1`) are synthetic sandbox fixtures.
+
+## Swapping to Production Providers
+
+1. **Isolate via Config:** Keep `BASE_URL`, `CLIENT_ID`, `CLIENT_SECRET`, `PRODUCT_INSTANCE_ID`, and `WEBHOOK_SECRET` in environment variables.
+2. **Switch Crypto Mode:** Validate your production decryption and JWS verification in Trestle's `STRICT_REBIT` mode before switching `BASE_URL`.
+3. **Verify Idempotency & Retries:** Test `Idempotency-Key` and Chaos failure rates (`500`/`429`) locally so your production client handles transient outages gracefully.

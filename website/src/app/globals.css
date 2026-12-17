@@ -1,0 +1,102 @@
+@import 'tailwindcss';
+@import 'fumadocs-ui/css/neutral.css';
+@import 'fumadocs-ui/css/preset.css';
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --trestle-bg: #f8fafc;
+  --trestle-surface: #ffffff;
+  --trestle-elevated: #f1f5f9;
+  --trestle-border: rgba(15, 23, 42, 0.10);
+  --trestle-border-strong: rgba(15, 23, 42, 0.20);
+  --trestle-text: #0f172a;
+  --trestle-text-secondary: #475569;
+  --trestle-text-muted: #64748b;
+
+  --trestle-emerald: #10b981;
+  --trestle-cyan: #06b6d4;
+  --trestle-indigo: #6366f1;
+  --trestle-amber: #f59e0b;
+  --trestle-rose: #f43f5e;
+}
+
+.dark {
+  --trestle-bg: #070a12;
+  --trestle-surface: #0d121f;
+  --trestle-elevated: #131a2c;
+  --trestle-border: rgba(148, 163, 184, 0.13);
+  --trestle-border-strong: rgba(148, 163, 184, 0.24);
+  --trestle-text: #f8fafc;
+  --trestle-text-secondary: #94a3b8;
+  --trestle-text-muted: #64748b;
+
+  /* Harmonize Fumadocs theme tokens with Trestle Midnight Obsidian */
+  --color-fd-background: #070a12;
+  --color-fd-foreground: #f8fafc;
+  --color-fd-card: #0d121f;
+  --color-fd-card-foreground: #f8fafc;
+  --color-fd-popover: #0d121f;
+  --color-fd-popover-foreground: #f8fafc;
+  --color-fd-primary: #10b981;
+  --color-fd-primary-foreground: #052e16;
+  --color-fd-secondary: #131a2c;
+  --color-fd-secondary-foreground: #f8fafc;
+  --color-fd-muted: #131a2c;
+  --color-fd-muted-foreground: #94a3b8;
+  --color-fd-accent: #131a2c;
+  --color-fd-accent-foreground: #f8fafc;
+  --color-fd-border: rgba(148, 163, 184, 0.14);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--trestle-bg);
+  color: var(--trestle-text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Precision 48px architectural blueprint grid */
+.bg-truss-grid {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+/* Subtle SVG fractal noise overlay */
+.bg-noise {
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+}
+
+/* Specular top-edge hairline for obsidian cards */
+.specular-card {
+  background-color: var(--trestle-surface);
+  border: 1px solid var(--trestle-border);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.07),
+    0 12px 32px -12px rgba(0, 0, 0, 0.45);
+}
+
+.dark .specular-card {
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
+    0 18px 40px -16px rgba(0, 0, 0, 0.65);
+}

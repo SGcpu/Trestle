@@ -1,0 +1,38 @@
+---
+title: UPI QR, Collect, Refunds & AutoPay
+description: Dynamic/Static QR PNGs, LAN_WEB_SCAN, TPV checks, Virtual Scanner, Collect, Refunds, and AutoPay.
+---
+
+# UPI QR, Collect, Refunds & AutoPay
+
+<StateFlow states={["CREATED", "ACTIVE", "PAID", "PARTIAL_REFUND / REFUNDED"]} />
+
+## QR Generation & Dual Scan Modes
+
+<EndpointBadge method="POST" path="/api/v2/payments/qr" />
+<EndpointBadge method="GET" path="/api/v2/payments/qr/:id/image" />
+
+- **`STANDARD_UPI`:** Encodes RFC 3986 `upi://pay?pa=...&pn=...&am=...&cu=INR&mc=5999&mode=15` (`%20` space encoding) inside a crisp PNG generated via `qrcode` + `pngjs`.
+- **`LAN_WEB_SCAN`:** Encodes `http://<LAN_IP>:4000/sim/upi/pay/:id` so you can scan the QR with a real smartphone camera on the same Wi-Fi.
+
+## MockPay Virtual Scanner & TPV
+
+Visit `/sim/upi/scanner` to upload a QR PNG (`jsqr` decoding) or paste a `upi://pay` URI.
+- **Third-Party Validation (TPV):** Pass `tpvAccountNumber` and `tpvIfsc` when creating a QR; paying from a mismatched account triggers `422 TPV_ERROR`.
+- **Deterministic Failure Codes:** Simulate `U30` (Debit Failed), `ZM` (Invalid MPIN), `BT` (Bank Timeout), `Z6` (Insufficient Funds), or `TPV_ERROR`.
+
+## UPI Collect, Refunds & Settlements
+
+<EndpointBadge method="POST" path="/api/v2/payments/collect" />
+<EndpointBadge method="POST" path="/api/v2/payments/:paymentId/refund" />
+<EndpointBadge method="GET" path="/api/v2/settlements" />
+
+Partial and full refunds enforce `refundedPaise + amountPaise <= paidPaise` in `BIGINT` paise.
+
+## UPI AutoPay Mandates
+
+<EndpointBadge method="POST" path="/api/v2/mandates" />
+<EndpointBadge method="POST" path="/api/v2/mandates/:id/notify" />
+<EndpointBadge method="POST" path="/api/v2/mandates/:id/execute" />
+
+Approve mandates at `/sim/upi/mandate/:id`. Toggle `fastForwardPreDebit` in Chaos & Settings to test the 24-hour pre-debit notification guard.

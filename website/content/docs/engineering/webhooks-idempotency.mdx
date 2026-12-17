@@ -1,0 +1,32 @@
+---
+title: Webhooks, Idempotency & Chaos
+description: HMAC-SHA256 webhook signing, exponential retries, built-in sink, Idempotency-Key caching, and chaos testing.
+---
+
+# Webhooks, Idempotency & Chaos
+
+## HMAC-SHA256 Webhook Verification
+
+Every outbound webhook includes `x-opensetu-signature` (`t=<unix>,v1=<hex>`) signed with your workspace's `webhookSecret` (default `whsec_opensetu_dev_01`):
+
+```ts
+import crypto from 'node:crypto';
+
+export function verifySignature(timestamp: string, rawBody: string, sig: string, secret: string) {
+  const expected = crypto
+    .createHmac('sha256', secret)
+    .update(`${timestamp}.${rawBody}`)
+    .digest('hex');
+  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(sig));
+}
+```
+
+## Retries & Built-in Catcher Sink
+
+- Failed deliveries retry with backoff (`1s` → `5s` → `15s`) before moving to `DEAD_LETTER`.
+- By default, `webhookUrl` points to Trestle's built-in sink (`/api/v2/sim/webhook-sink/:workspaceId`), inspectable in the **Webhooks & Sink** console tab.
+
+## Idempotency-Key & Chaos Controls
+
+- Send `Idempotency-Key: <unique-key>` on `POST` requests to cache responses for 24h (`x-idempotent-replayed: true`). Concurrent duplicates return `409` while `IN_FLIGHT`.
+- Adjust **Simulated Latency (`0–10000ms`)** and **Chaos Failure Rate (`0–100%`)** in **Chaos & Settings** (`PATCH /api/v2/workspaces/current`).

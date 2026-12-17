@@ -1,0 +1,9 @@
+{
+  "title": "Simulated FinTech Rails",
+  "pages": [
+    "account-aggregator",
+    "upi-payments",
+    "kyc-rpd-esign",
+    "bbps"
+  ]
+}
