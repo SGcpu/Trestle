@@ -167,9 +167,11 @@ export function ConsoleLayout() {
           >
             {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
           </button>
-          <div className="h-7 w-7 rounded-md bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-bold text-xs font-mono">
-            TR
-          </div>
+          <img
+            src="/logo-tra.png"
+            alt="Trestle"
+            className="h-7 w-7 rounded-md object-contain"
+          />
           <span className="font-semibold text-sm tracking-tight hidden sm:inline">Trestle</span>
 
           {/* Postman-Style Project Switcher Dropdown */}

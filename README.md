@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/logo-tra.png" alt="Trestle Logo" width="110" />
+</p>
+
 # Trestle
 
 > [!CAUTION]
@@ -13,8 +17,6 @@
 
 ## Visual Tour
 
-![Trestle Live Demo](docs/assets/live-demo.gif)
-
 | Surface | Preview |
 | :--- | :--- |
 | **OpenBridge Mission Control** — Workspace credentials, quick-start SDK downloads, and 100% offline badge | ![Mission Control](docs/assets/mission-control.png) |
@@ -22,7 +24,7 @@
 | **MockPay & Virtual UPI Scanner** — Dynamic QR PNG generation, QR image upload (`jsqr`), and UPI Collect inbox | ![MockPay Scanner](docs/assets/mockpay-scanner.png) |
 | **ReBIT Crypto Playground** — Live ECDH P-256 + HKDF-SHA256 + AES-256-GCM decryptor & JWS verifier | ![Crypto Playground](docs/assets/crypto-playground.png) |
 
-*(See [`docs/assets/CAPTURE_GUIDE.md`](docs/assets/CAPTURE_GUIDE.md) for capturing these screenshots before publishing.)*
+
 
 ---
 

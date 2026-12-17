@@ -1,7 +1,11 @@
 node_modules/
 dist/
 data/
+coverage/
 .env
+.env.*
+!.env.example
 *.log
+*.timestamp-*.mjs
 .DS_Store
 tobedone.md
