@@ -130,28 +130,28 @@ export function CryptoPlaygroundPage() {
   return (
     <div className="max-w-6xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">ReBIT Crypto Playground</h1>
-        <p className="text-sm text-slate-400 mt-1">
+        <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">ReBIT Crypto Playground</h1>
+        <p className="text-xs text-[var(--text-secondary)] mt-1">
           Test X25519 ECDH + 32B Nonce XOR + HKDF-SHA256 + AES-256-GCM encryption and RFC 7515 Detached JWS (b64: false).
         </p>
       </div>
 
       {/* ECDH + AES-GCM Section */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 space-y-4">
+      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 font-semibold text-sm">
+          <div className="flex items-center gap-2 font-semibold text-sm text-[var(--text-primary)]">
             <Key className="w-4 h-4 text-emerald-400" /> X25519 ECDH & AES-256-GCM Inspector
           </div>
           <div className="flex gap-2">
             <button
               onClick={generateFiuKeys}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs font-medium text-[var(--text-primary)] cursor-pointer transition"
             >
               Generate FIU X25519 Keypair
             </button>
             <button
               onClick={runSampleRoundtrip}
-              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer transition"
             >
               Run Sample Encrypt & Decrypt
             </button>
@@ -164,11 +164,11 @@ export function CryptoPlaygroundPage() {
             value={sessionIdInput}
             onChange={(e) => setSessionIdInput(e.target.value)}
             placeholder="Optional: Paste FI Session ID (fis_...) to load encryptedFI"
-            className="flex-1 px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono"
+            className="flex-1 px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-emerald-500"
           />
           <button
             onClick={loadFromSession}
-            className="px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium cursor-pointer"
+            className="px-3 py-2 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs font-medium text-[var(--text-primary)] cursor-pointer transition"
           >
             Load Session
           </button>
@@ -176,65 +176,65 @@ export function CryptoPlaygroundPage() {
 
         {fiuKeys && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-            <div className="p-3 rounded bg-slate-950 border border-slate-800">
-              <div className="text-slate-400 mb-1">FIU Public Key (44-byte SPKI Base64)</div>
-              <div className="font-mono text-emerald-300 break-all">{fiuKeys.publicKeySpkiB64}</div>
+            <div className="p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+              <div className="text-[var(--text-muted)] mb-1">FIU Public Key (44-byte SPKI Base64)</div>
+              <div className="font-mono text-emerald-400 break-all">{fiuKeys.publicKeySpkiB64}</div>
             </div>
-            <div className="p-3 rounded bg-slate-950 border border-slate-800">
-              <div className="text-slate-400 mb-1">FIU 32-Byte Nonce (Base64)</div>
-              <div className="font-mono text-sky-300 break-all">{fiuKeys.nonceB64}</div>
+            <div className="p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+              <div className="text-[var(--text-muted)] mb-1">FIU 32-Byte Nonce (Base64)</div>
+              <div className="font-mono text-cyan-400 break-all">{fiuKeys.nonceB64}</div>
             </div>
           </div>
         )}
 
         {trace && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px] font-mono">
-            <div className="p-2.5 rounded bg-slate-950 border border-slate-800">
-              <div className="text-slate-400">sharedSecretSha256</div>
-              <div className="text-amber-300 truncate">{trace.sharedSecretSha256}</div>
+            <div className="p-2.5 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+              <div className="text-[var(--text-muted)]">sharedSecretSha256</div>
+              <div className="text-amber-400 truncate">{trace.sharedSecretSha256}</div>
             </div>
-            <div className="p-2.5 rounded bg-slate-950 border border-slate-800">
-              <div className="text-slate-400">saltHex (20B)</div>
-              <div className="text-emerald-300 truncate">{trace.saltHex}</div>
+            <div className="p-2.5 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+              <div className="text-[var(--text-muted)]">saltHex (20B)</div>
+              <div className="text-emerald-400 truncate">{trace.saltHex}</div>
             </div>
-            <div className="p-2.5 rounded bg-slate-950 border border-slate-800">
-              <div className="text-slate-400">ivHex (12B)</div>
-              <div className="text-sky-300 truncate">{trace.ivHex}</div>
+            <div className="p-2.5 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+              <div className="text-[var(--text-muted)]">ivHex (12B)</div>
+              <div className="text-cyan-400 truncate">{trace.ivHex}</div>
             </div>
-            <div className="p-2.5 rounded bg-slate-950 border border-slate-800">
-              <div className="text-slate-400">authTagHex (16B)</div>
-              <div className="text-purple-300 truncate">{trace.authTagHex}</div>
+            <div className="p-2.5 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+              <div className="text-[var(--text-muted)]">authTagHex (16B)</div>
+              <div className="text-indigo-400 truncate">{trace.authTagHex}</div>
             </div>
           </div>
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <label className="flex items-center gap-1.5 text-xs text-slate-300">
+            <label className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
               <Lock className="w-3.5 h-3.5 text-amber-400" /> Encrypted FI Payload (Base64)
             </label>
             <textarea
               rows={5}
               value={encryptedFI}
               onChange={(e) => setEncryptedFI(e.target.value)}
-              className="w-full p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-slate-200"
+              className="w-full p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-emerald-500"
             />
             <button
               onClick={handleDecrypt}
-              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs font-medium text-[var(--text-primary)] cursor-pointer transition"
             >
               Decrypt with FIU Private Key
             </button>
           </div>
           <div className="space-y-2">
-            <label className="flex items-center gap-1.5 text-xs text-slate-300">
+            <label className="flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]">
               <Unlock className="w-3.5 h-3.5 text-emerald-400" /> Decrypted Plaintext JSON
             </label>
             <textarea
               rows={5}
               readOnly
               value={decryptedJson}
-              className="w-full p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-emerald-300"
+              className="w-full p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono text-emerald-400 focus:outline-none"
             />
           </div>
         </div>
@@ -242,33 +242,33 @@ export function CryptoPlaygroundPage() {
       </section>
 
       {/* Detached JWS Section */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 space-y-3">
-        <div className="flex items-center gap-2 font-semibold text-sm">
-          <FileSignature className="w-4 h-4 text-sky-400" /> RFC 7515 Detached JWS (RS256, b64: false)
+      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-3">
+        <div className="flex items-center gap-2 font-semibold text-sm text-[var(--text-primary)]">
+          <FileSignature className="w-4 h-4 text-indigo-400" /> RFC 7515 Detached JWS (RS256, b64: false)
         </div>
         <textarea
           rows={3}
           value={jwsBody}
           onChange={(e) => setJwsBody(e.target.value)}
-          className="w-full p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-slate-200"
+          className="w-full p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-emerald-500"
         />
         <input
           type="text"
           value={jwsSig}
           onChange={(e) => setJwsSig(e.target.value)}
           placeholder="x-jws-signature (header..signature)"
-          className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-amber-300"
+          className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono text-amber-400 focus:outline-none focus:border-emerald-500"
         />
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={handleSignJws}
-            className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium cursor-pointer"
+            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium cursor-pointer transition"
           >
             Sign Raw Body
           </button>
           <button
             onClick={handleVerifyJws}
-            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium cursor-pointer"
+            className="px-3 py-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs font-medium text-[var(--text-primary)] cursor-pointer transition"
           >
             Verify Signature
           </button>

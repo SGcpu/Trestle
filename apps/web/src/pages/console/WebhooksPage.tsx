@@ -69,22 +69,22 @@ export function WebhooksPage() {
     <div className="max-w-6xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Webhook Inspector & Built-in Sink</h1>
-          <p className="text-sm text-slate-400 mt-1">
+          <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">Webhook Inspector & Built-in Sink</h1>
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
             Inspect outbound HMAC-SHA256 webhook deliveries and verify incoming payloads in the local sink.
           </p>
         </div>
         <div className="flex gap-2">
           <button
             onClick={loadAll}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs font-medium text-[var(--text-primary)] cursor-pointer transition"
           >
             <RefreshCw className="w-3.5 h-3.5" /> Refresh
           </button>
           <button
             onClick={handlePing}
             disabled={pinging}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer transition disabled:opacity-50"
           >
             <Send className="w-3.5 h-3.5" /> {pinging ? 'Sending...' : 'Send Test Ping'}
           </button>
@@ -92,53 +92,53 @@ export function WebhooksPage() {
       </div>
 
       {/* Outbound Deliveries */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
-        <h2 className="text-sm font-semibold">Outbound Webhook Deliveries ({deliveries.length})</h2>
+      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-3">
+        <h2 className="text-sm font-semibold text-[var(--text-primary)]">Outbound Webhook Deliveries ({deliveries.length})</h2>
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
-              <tr className="text-left text-slate-400 border-b border-slate-800">
-                <th className="py-2 pr-3">Event Type</th>
-                <th className="py-2 pr-3">Status</th>
-                <th className="py-2 pr-3">HTTP</th>
-                <th className="py-2 pr-3">Latency</th>
-                <th className="py-2 pr-3">Attempts</th>
-                <th className="py-2 text-right">Action</th>
+              <tr className="text-left text-[var(--text-muted)] border-b border-[var(--border-subtle)]">
+                <th className="py-2 pr-3 font-medium">Event Type</th>
+                <th className="py-2 pr-3 font-medium">Status</th>
+                <th className="py-2 pr-3 font-medium">HTTP</th>
+                <th className="py-2 pr-3 font-medium">Latency</th>
+                <th className="py-2 pr-3 font-medium">Attempts</th>
+                <th className="py-2 text-right font-medium">Action</th>
               </tr>
             </thead>
             <tbody>
               {deliveries.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-4 text-center text-slate-500">
+                  <td colSpan={6} className="py-4 text-center text-[var(--text-muted)]">
                     No outbound deliveries yet. Click "Send Test Ping" to test.
                   </td>
                 </tr>
               ) : (
                 deliveries.map((d) => (
-                  <tr key={d.id} className="border-b border-slate-800/50">
-                    <td className="py-2 pr-3 font-mono text-slate-200">{d.eventType}</td>
-                    <td className="py-2 pr-3">
+                  <tr key={d.id} className="border-b border-[var(--border-subtle)]/60">
+                    <td className="py-2.5 pr-3 font-mono text-[var(--text-primary)]">{d.eventType}</td>
+                    <td className="py-2.5 pr-3">
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-medium ${
+                        className={`px-2 py-0.5 rounded text-[10px] font-medium border ${
                           d.status === 'DELIVERED'
-                            ? 'bg-emerald-500/15 text-emerald-300'
+                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
                             : d.status === 'DEAD_LETTER'
-                              ? 'bg-rose-500/15 text-rose-300'
-                              : 'bg-amber-500/15 text-amber-300'
+                              ? 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                              : 'bg-amber-500/10 text-amber-400 border-amber-500/30'
                         }`}
                       >
                         {d.status}
                       </span>
                     </td>
-                    <td className="py-2 pr-3 font-mono text-slate-300">{d.lastHttpStatus ?? '-'}</td>
-                    <td className="py-2 pr-3 font-mono text-slate-400">
+                    <td className="py-2.5 pr-3 font-mono tabular-nums text-[var(--text-secondary)]">{d.lastHttpStatus ?? '-'}</td>
+                    <td className="py-2.5 pr-3 font-mono tabular-nums text-[var(--text-muted)]">
                       {d.lastLatencyMs !== null ? `${d.lastLatencyMs}ms` : '-'}
                     </td>
-                    <td className="py-2 pr-3 font-mono text-slate-400">{d.attemptCount}</td>
-                    <td className="py-2 text-right">
+                    <td className="py-2.5 pr-3 font-mono tabular-nums text-[var(--text-muted)]">{d.attemptCount}</td>
+                    <td className="py-2.5 text-right">
                       <button
                         onClick={() => handleReplay(d.id)}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-slate-200 cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-[11px] text-[var(--text-primary)] cursor-pointer transition"
                       >
                         <RotateCw className="w-3 h-3" /> Replay
                       </button>
@@ -152,9 +152,9 @@ export function WebhooksPage() {
       </section>
 
       {/* Built-in Webhook Sink */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
+      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold">Built-in Webhook Catcher Sink ({sinkMessages.length})</h2>
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Built-in Webhook Catcher Sink ({sinkMessages.length})</h2>
           {sinkMessages.length > 0 && (
             <button
               onClick={handleClearSink}
@@ -167,30 +167,30 @@ export function WebhooksPage() {
 
         <div className="space-y-2.5">
           {sinkMessages.length === 0 ? (
-            <div className="text-xs text-slate-500 py-4 text-center">
+            <div className="text-xs text-[var(--text-muted)] py-4 text-center">
               Sink is empty. Default workspace webhookUrl points here automatically.
             </div>
           ) : (
             sinkMessages.map((m) => (
-              <div key={m.id} className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 space-y-2">
+              <div key={m.id} className="p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-mono font-semibold text-slate-200">{m.eventType || 'WEBHOOK'}</span>
+                    <span className="text-xs font-mono font-semibold text-[var(--text-primary)]">{m.eventType || 'WEBHOOK'}</span>
                     {m.signatureValid ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
                         <CheckCircle2 className="w-3 h-3" /> Signature Valid
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-rose-500/10 text-rose-400 border border-rose-500/30">
                         <XCircle className="w-3 h-3" /> Invalid Signature
                       </span>
                     )}
                   </div>
-                  <span className="text-[11px] font-mono text-slate-500">
+                  <span className="text-[11px] font-mono tabular-nums text-[var(--text-muted)]">
                     {new Date(m.receivedAt).toLocaleTimeString()}
                   </span>
                 </div>
-                <pre className="text-[11px] font-mono text-slate-300 overflow-x-auto bg-slate-900/80 p-2 rounded">
+                <pre className="text-[11px] font-mono text-[var(--text-secondary)] overflow-x-auto bg-[var(--bg-elevated)] border border-[var(--border-subtle)] p-2.5 rounded">
                   {m.bodyText}
                 </pre>
               </div>

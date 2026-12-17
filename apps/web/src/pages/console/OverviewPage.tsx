@@ -93,7 +93,7 @@ export function OverviewPage() {
   }
 
   if (!ws) {
-    return <div className="text-slate-400 text-sm">Loading workspace...</div>;
+    return <div className="text-[var(--text-muted)] text-sm">Loading workspace...</div>;
   }
 
   const credRows = [
@@ -106,32 +106,32 @@ export function OverviewPage() {
   return (
     <div className="max-w-5xl space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-100">Workspace Overview & Controls</h1>
-        <p className="text-sm text-slate-400 mt-1">
+        <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">Chaos & Simulation Settings</h1>
+        <p className="text-xs text-[var(--text-secondary)] mt-1">
           Zero-gate local sandbox. All Indian FinTech protocol endpoints share origin{' '}
           <code className="text-emerald-400">http://localhost:4000</code>.
         </p>
       </div>
 
       {/* API Credentials Card */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 space-y-4">
+      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <KeyRound className="w-5 h-5 text-emerald-400" />
-            <h2 className="text-base font-semibold">API Credentials</h2>
+            <KeyRound className="w-4 h-4 text-emerald-400" />
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">API Credentials</h2>
           </div>
           <div className="flex items-center gap-3">
             <a
               href="/.well-known/jwks.json"
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-emerald-400"
+              className="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)] hover:text-emerald-400 transition"
             >
               JWKS Endpoint <ExternalLink className="w-3 h-3" />
             </a>
             <button
               onClick={handleRotate}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-500/10 text-amber-300 border border-amber-500/30 hover:bg-amber-500/20 transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-amber-500/10 text-amber-400 border border-amber-500/30 hover:bg-amber-500/20 transition cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" /> Rotate Keys
             </button>
@@ -139,7 +139,7 @@ export function OverviewPage() {
         </div>
 
         {rotatedSecret && (
-          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">
+          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-amber-400">
             <strong>New Client Secret generated:</strong>{' '}
             <code className="font-mono">{rotatedSecret}</code> — copy it now, it will not be shown in full again.
           </div>
@@ -147,14 +147,14 @@ export function OverviewPage() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {credRows.map((row) => (
-            <div key={row.label} className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 flex items-center justify-between gap-2">
+            <div key={row.label} className="p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-[11px] text-slate-400">{row.label}</div>
-                <div className="text-xs font-mono text-slate-200 truncate mt-0.5">{row.value}</div>
+                <div className="text-[11px] text-[var(--text-muted)]">{row.label}</div>
+                <div className="text-xs font-mono text-[var(--text-primary)] truncate mt-0.5">{row.value}</div>
               </div>
               <button
                 onClick={() => copyText(row.label, row.value)}
-                className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 shrink-0 cursor-pointer"
+                className="p-1.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-[var(--text-secondary)] shrink-0 cursor-pointer transition"
                 title="Copy"
               >
                 {copiedKey === row.label ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
@@ -165,15 +165,15 @@ export function OverviewPage() {
       </section>
 
       {/* Global Simulation Controls */}
-      <form onSubmit={handleSave} className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 space-y-5">
+      <form onSubmit={handleSave} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-5">
         <div className="flex items-center gap-2">
-          <Sliders className="w-5 h-5 text-sky-400" />
-          <h2 className="text-base font-semibold">Global Simulation Controls</h2>
+          <Sliders className="w-4 h-4 text-indigo-400" />
+          <h2 className="text-sm font-semibold text-[var(--text-primary)]">Global Simulation Controls</h2>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
               ReBIT Crypto Mode
             </label>
             <div className="grid grid-cols-2 gap-2">
@@ -184,8 +184,8 @@ export function OverviewPage() {
                   onClick={() => setCryptoMode(mode)}
                   className={`px-3 py-2 rounded-lg text-xs font-mono border text-left cursor-pointer transition ${
                     cryptoMode === mode
-                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
+                      ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-400'
+                      : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
                   }`}
                 >
                   {mode}
@@ -195,7 +195,7 @@ export function OverviewPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5">
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
               UPI QR Scan Mode
             </label>
             <div className="grid grid-cols-2 gap-2">
@@ -206,8 +206,8 @@ export function OverviewPage() {
                   onClick={() => setQrScanMode(mode)}
                   className={`px-3 py-2 rounded-lg text-xs font-mono border text-left cursor-pointer transition ${
                     qrScanMode === mode
-                      ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
-                      : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
+                      ? 'bg-indigo-500/10 border-indigo-500/40 text-indigo-400'
+                      : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
                   }`}
                 >
                   {mode}
@@ -217,9 +217,9 @@ export function OverviewPage() {
           </div>
 
           <div>
-            <label className="flex justify-between text-xs font-medium text-slate-300 mb-1.5">
+            <label className="flex justify-between text-xs font-medium text-[var(--text-secondary)] mb-1.5">
               <span>Simulated Network Latency</span>
-              <span className="font-mono text-emerald-400">{latencyMs} ms</span>
+              <span className="font-mono tabular-nums text-emerald-400">{latencyMs} ms</span>
             </label>
             <input
               type="range"
@@ -233,9 +233,9 @@ export function OverviewPage() {
           </div>
 
           <div>
-            <label className="flex justify-between text-xs font-medium text-slate-300 mb-1.5">
+            <label className="flex justify-between text-xs font-medium text-[var(--text-secondary)] mb-1.5">
               <span>Chaos Failure Rate (500 / 429)</span>
-              <span className="font-mono text-rose-400">{chaosRatePct}%</span>
+              <span className="font-mono tabular-nums text-rose-400">{chaosRatePct}%</span>
             </label>
             <input
               type="range"
@@ -250,7 +250,7 @@ export function OverviewPage() {
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-slate-300 mb-1.5">
+          <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
             Webhook Target URL
           </label>
           <input
@@ -258,11 +258,11 @@ export function OverviewPage() {
             value={webhookUrl}
             onChange={(e) => setWebhookUrl(e.target.value)}
             placeholder="http://localhost:4000/api/v2/sim/webhook-sink/dev_sandbox_01"
-            className="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-slate-200 focus:outline-none focus:border-emerald-500"
+            className="w-full px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono text-[var(--text-primary)] focus:outline-none focus:border-emerald-500"
           />
         </div>
 
-        <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+        <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer">
           <input
             type="checkbox"
             checked={fastForwardPreDebit}
