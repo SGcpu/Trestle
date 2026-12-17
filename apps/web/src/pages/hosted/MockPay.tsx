@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, Link } from 'react-router-dom';
 import jsQR from 'jsqr';
-import { QrCode, Upload, CheckCircle2, Smartphone, ShieldAlert } from 'lucide-react';
+import { QrCode, Upload, CheckCircle2, Smartphone, ShieldAlert, Inbox, ArrowLeft } from 'lucide-react';
 import { apiFetch } from '../../api';
 
 interface QrRecord {
@@ -19,12 +19,41 @@ interface QrRecord {
   tpvIfsc: string | null;
 }
 
+interface CollectItem {
+  id: string;
+  status: string;
+  payerVpa: string;
+  amount: string;
+  note: string | null;
+  rrn: string | null;
+  failureCode: string | null;
+}
+
 export function MockPayScanner() {
   const navigate = useNavigate();
+  const [scannerTab, setScannerTab] = useState<'SCANNER' | 'COLLECT'>('SCANNER');
+  const [collects, setCollects] = useState<CollectItem[]>([]);
   const [decodedText, setDecodedText] = useState('');
   const [parsed, setParsed] = useState<{ validNpci: boolean; params: Record<string, string> } | null>(null);
   const [matchedQrId, setMatchedQrId] = useState<string | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
+
+  async function loadCollects() {
+    const res = await apiFetch<{ collects: CollectItem[] }>('/api/v2/payments/collect');
+    setCollects(res.collects);
+  }
+
+  useEffect(() => {
+    loadCollects();
+  }, []);
+
+  async function decideCollect(id: string, action: 'APPROVE' | 'DECLINE', failureCode?: 'U30' | 'ZM') {
+    await apiFetch(`/api/v2/sim/upi/collect/${id}/decide`, {
+      method: 'POST',
+      body: JSON.stringify({ action, failureCode }),
+    });
+    await loadCollects();
+  }
 
   async function processDecodedPayload(text: string) {
     setDecodedText(text);
@@ -79,15 +108,64 @@ export function MockPayScanner() {
   }
 
   return (
-    <div className="max-w-3xl space-y-6">
+    <div className="max-w-3xl space-y-5">
       <div>
-        <h1 className="text-2xl font-bold">MockPay Virtual UPI Scanner</h1>
-        <p className="text-sm text-slate-400 mt-1">
-          Drop or upload any generated UPI QR PNG to decode client-side with <code className="text-emerald-400">jsQR</code>, validate NPCI parameters, and launch MockPay checkout.
+        <h1 className="text-xl font-bold">MockPay Virtual UPI Scanner & Collect Inbox</h1>
+        <p className="text-xs text-[var(--text-secondary)] mt-1">
+          Decode UPI QR PNGs locally with <code className="text-emerald-400">jsQR</code> or approve/decline pending UPI Collect requests.
         </p>
       </div>
 
-      <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 space-y-4">
+      <div className="flex gap-2">
+        <button
+          onClick={() => setScannerTab('SCANNER')}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
+            scannerTab === 'SCANNER'
+              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+              : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
+          }`}
+        >
+          <QrCode className="w-3.5 h-3.5" /> QR Scanner
+        </button>
+        <button
+          onClick={() => {
+            setScannerTab('COLLECT');
+            loadCollects();
+          }}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
+            scannerTab === 'COLLECT'
+              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+              : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)]'
+          }`}
+        >
+          <Inbox className="w-3.5 h-3.5" /> Pending Collect Requests ({collects.filter((c) => c.status === 'PENDING').length})
+        </button>
+      </div>
+
+      {scannerTab === 'COLLECT' ? (
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3 text-xs">
+          {collects.length === 0 ? (
+            <div className="py-6 text-center text-[var(--text-muted)]">No UPI Collect requests yet. Create one in UPI, QR & AutoPay.</div>
+          ) : (
+            collects.map((c) => (
+              <div key={c.id} className="p-3 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-mono font-semibold">{c.payerVpa} · ₹{c.amount}</div>
+                  <div className="text-[11px] text-[var(--text-muted)]">{c.note} · {c.status} {c.rrn ? `· RRN ${c.rrn}` : ''}</div>
+                </div>
+                {c.status === 'PENDING' && (
+                  <div className="flex gap-1.5">
+                    <button onClick={() => decideCollect(c.id, 'APPROVE')} className="px-2.5 py-1 rounded bg-emerald-600 text-white font-semibold cursor-pointer">Approve</button>
+                    <button onClick={() => decideCollect(c.id, 'DECLINE', 'U30')} className="px-2.5 py-1 rounded bg-rose-500/20 text-rose-300 cursor-pointer">Decline (U30)</button>
+                    <button onClick={() => decideCollect(c.id, 'DECLINE', 'ZM')} className="px-2.5 py-1 rounded bg-rose-500/20 text-rose-300 cursor-pointer">Decline (ZM)</button>
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      ) : (
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
         <label className="flex flex-col items-center justify-center gap-2 p-8 rounded-xl border-2 border-dashed border-slate-700 hover:border-emerald-500/60 bg-slate-950/60 cursor-pointer transition">
           <Upload className="w-7 h-7 text-emerald-400" />
           <span className="text-sm font-medium text-slate-200">Upload QR PNG / Image</span>
@@ -150,6 +228,7 @@ export function MockPayScanner() {
           </button>
         )}
       </div>
+      )}
     </div>
   );
 }
@@ -231,7 +310,15 @@ export function MockPayCheckout() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-4">
+      <div className="w-full max-w-md mb-2 flex items-center justify-between text-[11px] text-slate-400">
+        <span className="font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+          OpenSetu Simulator Sandbox
+        </span>
+        <Link to="/" className="inline-flex items-center gap-1 hover:text-slate-100">
+          <ArrowLeft className="w-3 h-3" /> Return to OpenBridge
+        </Link>
+      </div>
       <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl overflow-hidden">
         <div className="bg-gradient-to-r from-indigo-600/25 to-emerald-600/20 border-b border-slate-800 p-4 flex items-center justify-between">
           <div className="flex items-center gap-2">

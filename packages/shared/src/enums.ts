@@ -11,6 +11,8 @@ export const FI_TYPES = [
   'MUTUAL_FUNDS',
   'EQUITIES',
   'GST',
+  'NPS',
+  'INSURANCE_POLICIES',
 ] as const;
 export type FiType = (typeof FI_TYPES)[number];
 

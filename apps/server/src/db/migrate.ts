@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS mock_accounts (
   id TEXT PRIMARY KEY,
   customer_id TEXT NOT NULL REFERENCES mock_customers(id) ON DELETE CASCADE,
   fip_id TEXT NOT NULL REFERENCES fip_institutions(id),
-  fi_type TEXT NOT NULL CHECK (fi_type IN ('DEPOSIT', 'TERM_DEPOSIT', 'RECURRING_DEPOSIT', 'MUTUAL_FUNDS', 'EQUITIES', 'GST')),
+  fi_type TEXT NOT NULL CHECK (fi_type IN ('DEPOSIT', 'TERM_DEPOSIT', 'RECURRING_DEPOSIT', 'MUTUAL_FUNDS', 'EQUITIES', 'GST', 'NPS', 'INSURANCE_POLICIES')),
   acc_type TEXT NOT NULL,
   link_ref_number TEXT UNIQUE NOT NULL,
   masked_acc_number TEXT NOT NULL,
@@ -185,7 +185,7 @@ CREATE TABLE IF NOT EXISTS upi_qrs (
 CREATE TABLE IF NOT EXISTS upi_payments (
   id TEXT PRIMARY KEY,
   workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-  qr_id TEXT NOT NULL REFERENCES upi_qrs(id) ON DELETE CASCADE,
+  qr_id TEXT REFERENCES upi_qrs(id) ON DELETE CASCADE,
   status TEXT NOT NULL DEFAULT 'CREATED' CHECK (status IN ('CREATED', 'PENDING_SETTLEMENT', 'PAID', 'FAILED', 'EXPIRED')),
   amount_paise BIGINT NOT NULL CHECK (amount_paise > 0),
   payer_vpa TEXT,
@@ -300,6 +300,148 @@ CREATE TABLE IF NOT EXISTS webhook_sink_messages (
   signature_valid BOOLEAN NOT NULL,
   received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS api_request_logs (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL,
+  trace_id TEXT NOT NULL,
+  method TEXT NOT NULL,
+  path TEXT NOT NULL,
+  query_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  status_code INTEGER NOT NULL,
+  latency_ms INTEGER NOT NULL,
+  request_headers_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  request_body_text TEXT,
+  response_body_text TEXT,
+  resource_id TEXT,
+  source TEXT NOT NULL DEFAULT 'EXTERNAL_APP',
+  error_code TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_api_logs_ws_time ON api_request_logs (workspace_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS reverse_penny_drops (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'CREATED' CHECK (status IN ('CREATED', 'PAID', 'VERIFIED', 'REFUNDED', 'FAILED', 'EXPIRED')),
+  payee_vpa TEXT NOT NULL,
+  amount_paise BIGINT NOT NULL DEFAULT 100,
+  expected_name TEXT,
+  upi_uri TEXT NOT NULL,
+  short_url TEXT NOT NULL,
+  verified_account_number TEXT,
+  verified_ifsc TEXT,
+  verified_account_holder_name TEXT,
+  verified_payer_vpa TEXT,
+  name_match_score INTEGER,
+  payment_utr TEXT,
+  refund_utr TEXT,
+  refund_after TIMESTAMPTZ,
+  redirect_url TEXT,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS digilocker_requests (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'INITIATED' CHECK (status IN ('INITIATED', 'APPROVED', 'REJECTED', 'EXPIRED')),
+  requested_docs JSONB NOT NULL,
+  redirect_url TEXT,
+  documents_json JSONB,
+  expires_at TIMESTAMPTZ NOT NULL,
+  completed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS upi_collects (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'PAID', 'DECLINED', 'EXPIRED')),
+  payer_vpa TEXT NOT NULL,
+  amount_paise BIGINT NOT NULL CHECK (amount_paise > 0),
+  merchant_ref_id TEXT,
+  note TEXT,
+  rrn TEXT,
+  failure_code TEXT,
+  payment_id TEXT,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS upi_refunds (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  payment_id TEXT NOT NULL REFERENCES upi_payments(id) ON DELETE CASCADE,
+  amount_paise BIGINT NOT NULL CHECK (amount_paise > 0),
+  reason TEXT,
+  status TEXT NOT NULL DEFAULT 'PROCESSED' CHECK (status IN ('PROCESSED', 'FAILED')),
+  refund_utr TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS mock_equity_holdings (
+  id TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL REFERENCES mock_accounts(id) ON DELETE CASCADE,
+  symbol TEXT NOT NULL,
+  company_name TEXT NOT NULL,
+  isin TEXT NOT NULL,
+  exchange TEXT NOT NULL DEFAULT 'NSE',
+  units INTEGER NOT NULL,
+  avg_buy_price_paise BIGINT NOT NULL,
+  ltp_paise BIGINT NOT NULL,
+  current_value_paise BIGINT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS mock_equity_txns (
+  id TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL REFERENCES mock_accounts(id) ON DELETE CASCADE,
+  order_id TEXT NOT NULL,
+  symbol TEXT NOT NULL,
+  isin TEXT NOT NULL,
+  exchange TEXT NOT NULL DEFAULT 'NSE',
+  txn_type TEXT NOT NULL CHECK (txn_type IN ('BUY', 'SELL', 'DIVIDEND')),
+  units INTEGER NOT NULL,
+  price_paise BIGINT NOT NULL,
+  brokerage_paise BIGINT NOT NULL DEFAULT 0,
+  stt_paise BIGINT NOT NULL DEFAULT 0,
+  txn_timestamp TIMESTAMPTZ NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS mock_gst_returns (
+  id TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL REFERENCES mock_accounts(id) ON DELETE CASCADE,
+  return_type TEXT NOT NULL CHECK (return_type IN ('GSTR1', 'GSTR3B')),
+  return_period TEXT NOT NULL,
+  filing_date DATE NOT NULL,
+  due_date DATE NOT NULL,
+  filed_on_time BOOLEAN NOT NULL DEFAULT TRUE,
+  taxable_value_paise BIGINT NOT NULL,
+  igst_paise BIGINT NOT NULL DEFAULT 0,
+  cgst_paise BIGINT NOT NULL DEFAULT 0,
+  sgst_paise BIGINT NOT NULL DEFAULT 0,
+  itc_claimed_paise BIGINT NOT NULL DEFAULT 0,
+  payload_json JSONB NOT NULL DEFAULT '{}'::jsonb
+);
+
+CREATE TABLE IF NOT EXISTS mock_insurance_policies (
+  id TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL REFERENCES mock_accounts(id) ON DELETE CASCADE,
+  policy_number TEXT NOT NULL,
+  insurer_name TEXT NOT NULL,
+  policy_type TEXT NOT NULL CHECK (policy_type IN ('TERM_LIFE', 'HEALTH')),
+  sum_assured_paise BIGINT NOT NULL,
+  annual_premium_paise BIGINT NOT NULL,
+  renewal_date DATE NOT NULL,
+  nominee_name TEXT NOT NULL,
+  tax_section TEXT NOT NULL
+);
+
+ALTER TABLE upi_payments ALTER COLUMN qr_id DROP NOT NULL;
+ALTER TABLE mock_accounts DROP CONSTRAINT IF EXISTS mock_accounts_fi_type_check;
+ALTER TABLE mock_accounts ADD CONSTRAINT mock_accounts_fi_type_check CHECK (fi_type IN ('DEPOSIT', 'TERM_DEPOSIT', 'RECURRING_DEPOSIT', 'MUTUAL_FUNDS', 'EQUITIES', 'GST', 'NPS', 'INSURANCE_POLICIES'));
 `;
 
 export async function runMigrations(conn: DbConnection): Promise<void> {

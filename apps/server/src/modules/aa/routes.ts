@@ -17,6 +17,7 @@ import {
   mockAccounts,
   mockCustomers,
   systemKeys,
+  workspaces,
 } from '../../db/schema.js';
 import { DEFAULT_KID } from '../../db/seed.js';
 import { signDetachedJws } from '../../crypto/jws.js';
@@ -513,4 +514,89 @@ export function registerAaRoutes(app: FastifyInstance, conn: DbConnection): void
       txnTimestamp: body.txnTimestamp,
     });
   });
+
+  // --- 1-Click Scenario Presets ---
+  app.post<{ Params: { scenarioId: string } }>(
+    '/api/v2/sim/scenarios/:scenarioId/trigger',
+    async (request) => {
+      const ws = request.workspace!;
+      const { scenarioId } = request.params;
+      const body = z
+        .object({ accountId: z.string().optional() })
+        .parse(request.body ?? {});
+
+      if (scenarioId === 'fraud_mule_burst') {
+        const targetAcc = body.accountId || 'acc_karan_yes';
+        await injectTransactionAndRebalance(db, {
+          accountId: targetAcc,
+          type: 'CREDIT',
+          mode: 'IMPS',
+          amountInr: '120000.00',
+          narration: 'IMPS/P2A/990011223344/SHELL ENTITY/YESB0000001/BURST IN',
+        });
+        for (let i = 1; i <= 5; i++) {
+          await injectTransactionAndRebalance(db, {
+            accountId: targetAcc,
+            type: 'DEBIT',
+            mode: 'UPI',
+            amountInr: '23500.00',
+            narration: `UPI/DR/99001122335${i}/MULE${i}/YESB/mule${i}@ybl/BURST OUT`,
+          });
+        }
+        return { scenarioId, status: 'TRIGGERED', targetAccount: targetAcc, injectedCount: 6 };
+      }
+
+      if (scenarioId === 'bank_outage_partial') {
+        await updateFipInstitution(db, 'HDFC-FIP', { status: 'OFFLINE' });
+        await updateFipInstitution(db, 'SBI-FIP', { status: 'DEGRADED', simulatedLatencyMs: 2500 });
+        return { scenarioId, status: 'TRIGGERED', affectedFips: ['HDFC-FIP', 'SBI-FIP'] };
+      }
+
+      if (scenarioId === 'emi_bounce_event') {
+        const targetAcc = body.accountId || 'acc_rohan_kotak';
+        await injectTransactionAndRebalance(db, {
+          accountId: targetAcc,
+          type: 'DEBIT',
+          mode: 'ACH',
+          amountInr: '18500.00',
+          narration: 'ACH D-BAJAJ FINSERV EMI-RETURNED',
+        });
+        const penalty = await injectTransactionAndRebalance(db, {
+          accountId: targetAcc,
+          type: 'DEBIT',
+          mode: 'OTHERS',
+          amountInr: '590.00',
+          narration: 'ACH RTN CHG-INSUFFICIENT FUNDS-99812',
+        });
+        return { scenarioId, status: 'TRIGGERED', targetAccount: targetAcc, newBalance: penalty.newCurrentBalance };
+      }
+
+      if (scenarioId === 'webhook_retry_storm') {
+        const events = [
+          enqueueWebhook(db, ws, 'TEST_PING', { storm: 1 }),
+          enqueueWebhook(db, ws, 'CONSENT_STATUS_UPDATE', { storm: 2, status: 'ACTIVE' }),
+          enqueueWebhook(db, ws, 'PAYMENT_SUCCESS', { storm: 3, amount: '499.00' }),
+        ];
+        const ids = await Promise.all(events);
+        return { scenarioId, status: 'TRIGGERED', deliveryIds: ids };
+      }
+
+      if (scenarioId === 'reset_all_healthy') {
+        const allFips = await db.select().from(fipInstitutions);
+        for (const fip of allFips) {
+          await db
+            .update(fipInstitutions)
+            .set({ status: 'ONLINE', simulatedLatencyMs: 350 })
+            .where(eq(fipInstitutions.id, fip.id));
+        }
+        await db
+          .update(workspaces)
+          .set({ latencyMs: 0, chaosRate: '0', updatedAt: new Date() })
+          .where(eq(workspaces.id, ws.id));
+        return { scenarioId, status: 'TRIGGERED', healthy: true };
+      }
+
+      throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, `Unknown scenarioId: ${scenarioId}`);
+    },
+  );
 }

@@ -25,9 +25,11 @@ export async function processDelayedUpiSettlements(conn: DbConnection): Promise<
       })
       .where(eq(upiPayments.id, pay.id));
 
-    const qrRows = await db.select().from(upiQrs).where(eq(upiQrs.id, pay.qrId)).limit(1);
-    if (qrRows.length > 0 && qrRows[0].qrType === 'DYNAMIC') {
-      await db.update(upiQrs).set({ status: 'PAID' }).where(eq(upiQrs.id, pay.qrId));
+    if (pay.qrId) {
+      const qrRows = await db.select().from(upiQrs).where(eq(upiQrs.id, pay.qrId)).limit(1);
+      if (qrRows.length > 0 && qrRows[0].qrType === 'DYNAMIC') {
+        await db.update(upiQrs).set({ status: 'PAID' }).where(eq(upiQrs.id, pay.qrId));
+      }
     }
 
     const wsRows = await db

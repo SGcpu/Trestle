@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Building2, PlusCircle, ArrowDownRight, ArrowUpRight } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Building2, PlusCircle, ArrowDownRight, ArrowUpRight, Zap, Search } from 'lucide-react';
 import { apiFetch } from '../../api';
+import { useWorkbench } from '../../context/WorkbenchContext';
 
 interface Fip {
   id: string;
@@ -19,6 +21,7 @@ interface Account {
   ifscCode: string | null;
   openingBalance: string;
   currentBalance: string;
+  metadata: Record<string, unknown>;
   transactionCount: number;
   recentTransactions: Array<{
     id: string;
@@ -30,12 +33,10 @@ interface Account {
     narration: string;
     valueDate: string;
   }>;
-  holdings: Array<{
-    id: string;
-    schemeName: string;
-    closingUnits: string;
-    currentValue: string;
-  }>;
+  holdings: Array<{ id: string; schemeName: string; closingUnits: string; currentValue: string }>;
+  equityHoldings: Array<{ id: string; symbol: string; units: number; avgBuyPrice: string; ltp: string; currentValue: string }>;
+  gstReturns: Array<{ id: string; returnType: string; returnPeriod: string; filingDate: string; filedOnTime: boolean; taxableValue: string; igst: string }>;
+  insurancePolicies: Array<{ id: string; policyNumber: string; insurerName: string; policyType: string; sumAssured: string; annualPremium: string; taxSection: string }>;
 }
 
 interface Persona {
@@ -48,17 +49,25 @@ interface Persona {
 }
 
 export function PersonasPage() {
+  const [searchParams] = useSearchParams();
+  const { refreshStatus } = useWorkbench();
   const [fips, setFips] = useState<Fip[]>([]);
   const [personas, setPersonas] = useState<Persona[]>([]);
-  const [selectedVua, setSelectedVua] = useState<string>('9876543210@openaa');
+  const [selectedVua, setSelectedVua] = useState<string>(searchParams.get('vua') || '9876543210@openaa');
+  const [narrationFilter, setNarrationFilter] = useState('');
+  const [scenarioMsg, setScenarioMsg] = useState<string | null>(null);
 
-  // Inject Txn form
   const [accountId, setAccountId] = useState('');
   const [txnType, setTxnType] = useState<'CREDIT' | 'DEBIT'>('DEBIT');
   const [txnMode, setTxnMode] = useState('UPI');
   const [amount, setAmount] = useState('500.00');
-  const [narration, setNarration] = useState('UPI/TEST/Simulated spend');
+  const [narration, setNarration] = useState('UPI/DR/410099887766/TEST/HDFC/test@ybl/INJECTED');
   const [injectMsg, setInjectMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const qVua = searchParams.get('vua');
+    if (qVua) setSelectedVua(qVua);
+  }, [searchParams]);
 
   async function loadAll() {
     const [fipRes, pRes] = await Promise.all([
@@ -79,12 +88,22 @@ export function PersonasPage() {
     loadAll();
   }, []);
 
-  async function toggleFip(fip: Fip, nextStatus: 'ONLINE' | 'OFFLINE' | 'DEGRADED') {
+  async function toggleFip(fip: Fip, nextStatus: 'ONLINE' | 'OFFLINE') {
     await apiFetch(`/api/v2/sim/fip/institutions/${fip.id}`, {
       method: 'PATCH',
       body: JSON.stringify({ status: nextStatus }),
     });
     await loadAll();
+  }
+
+  async function triggerScenario(scenarioId: string) {
+    setScenarioMsg(null);
+    const res = await apiFetch<Record<string, unknown>>(`/api/v2/sim/scenarios/${scenarioId}/trigger`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+    setScenarioMsg(`Scenario "${scenarioId}" triggered: ${JSON.stringify(res)}`);
+    await Promise.all([loadAll(), refreshStatus()]);
   }
 
   async function handleInject(e: React.FormEvent) {
@@ -93,13 +112,7 @@ export function PersonasPage() {
     try {
       const res = await apiFetch<{ newCurrentBalance: string }>('/api/v2/sim/fip/inject-transaction', {
         method: 'POST',
-        body: JSON.stringify({
-          accountId,
-          type: txnType,
-          mode: txnMode,
-          amount,
-          narration,
-        }),
+        body: JSON.stringify({ accountId, type: txnType, mode: txnMode, amount, narration }),
       });
       setInjectMsg(`Injected! New closing balance: ₹${res.newCurrentBalance}`);
       await loadAll();
@@ -111,46 +124,70 @@ export function PersonasPage() {
   const activePersona = personas.find((p) => p.vua === selectedVua) || personas[0];
 
   return (
-    <div className="max-w-6xl space-y-6">
+    <div className="max-w-7xl space-y-5">
       <div>
-        <h1 className="text-2xl font-bold">Mock FIPs & Financial Personas</h1>
-        <p className="text-sm text-slate-400 mt-1">
-          Toggle bank FIP availability to test PARTIAL/FAILED sessions, or inject live transactions into any persona ledger.
+        <h1 className="text-xl font-bold">8 Indian Personas, 11 Mock FIPs & Scenario Presets</h1>
+        <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+          Inspect 12-month deterministic ledgers, Equities, GST GSTR-1/3B, NPS, Insurance, toggle FIP availability, or trigger 1-click scenarios.
         </p>
       </div>
 
-      {/* Mock FIP Institutions */}
-      <section className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <Building2 className="w-4 h-4 text-sky-400" /> Mock FIP Institutions
+      {/* 1-Click Scenario Presets */}
+      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-2.5">
+        <div className="flex items-center gap-2 text-xs font-semibold">
+          <Zap className="w-4 h-4 text-amber-400" /> 1-Click Scenario Presets
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="flex flex-wrap gap-2">
+          {[
+            ['fraud_mule_burst', 'Fraud Mule Burst (Karan)'],
+            ['bank_outage_partial', 'Bank Outage (HDFC Offline)'],
+            ['emi_bounce_event', 'EMI Bounce + Penalty (Rohan)'],
+            ['webhook_retry_storm', 'Webhook Storm (3 Events)'],
+            ['reset_all_healthy', 'Restore All Healthy'],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              onClick={() => triggerScenario(id)}
+              className="px-3 py-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-emerald-500/50 text-xs font-medium cursor-pointer"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {scenarioMsg && <div className="text-[11px] font-mono text-emerald-400">{scenarioMsg}</div>}
+      </section>
+
+      {/* Mock FIP Institutions */}
+      <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
+        <div className="flex items-center gap-2 text-xs font-semibold">
+          <Building2 className="w-4 h-4 text-indigo-400" /> Mock FIP Institutions ({fips.length})
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
           {fips.map((fip) => (
-            <div key={fip.id} className="p-3 rounded-lg bg-slate-950/70 border border-slate-800 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-mono font-semibold text-slate-200">{fip.id}</span>
+            <div key={fip.id} className="p-2.5 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] space-y-1.5">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[11px] font-mono font-semibold truncate">{fip.id}</span>
                 <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
+                  className={`text-[9px] px-1.5 py-0.5 rounded font-mono ${
                     fip.status === 'ONLINE'
-                      ? 'bg-emerald-500/15 text-emerald-300'
+                      ? 'bg-emerald-500/15 text-emerald-400'
                       : fip.status === 'OFFLINE'
-                        ? 'bg-rose-500/15 text-rose-300'
-                        : 'bg-amber-500/15 text-amber-300'
+                        ? 'bg-rose-500/15 text-rose-400'
+                        : 'bg-amber-500/15 text-amber-400'
                   }`}
                 >
                   {fip.status}
                 </span>
               </div>
-              <div className="text-[11px] text-slate-400 truncate">{fip.name}</div>
               <div className="flex gap-1">
                 {(['ONLINE', 'OFFLINE'] as const).map((st) => (
                   <button
                     key={st}
                     onClick={() => toggleFip(fip, st)}
-                    className={`flex-1 py-1 rounded text-[10px] font-medium border cursor-pointer ${
+                    className={`flex-1 py-0.5 rounded text-[10px] font-mono border cursor-pointer ${
                       fip.status === st
-                        ? 'bg-slate-800 border-slate-600 text-slate-100'
-                        : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                        ? 'bg-[var(--bg-elevated)] border-[var(--border-strong)] text-[var(--text-primary)]'
+                        : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {st}
@@ -162,8 +199,8 @@ export function PersonasPage() {
         </div>
       </section>
 
-      {/* Persona Selector Tabs */}
-      <div className="flex flex-wrap gap-2">
+      {/* 8 Persona Selector Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         {personas.map((p) => (
           <button
             key={p.id}
@@ -172,166 +209,206 @@ export function PersonasPage() {
               const dep = p.accounts.find((a) => a.fiType === 'DEPOSIT') || p.accounts[0];
               if (dep) setAccountId(dep.id);
             }}
-            className={`px-3.5 py-2 rounded-lg text-left border cursor-pointer transition ${
+            className={`p-3 rounded-lg text-left border cursor-pointer transition ${
               activePersona?.vua === p.vua
-                ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200'
-                : 'bg-slate-900/60 border-slate-800 text-slate-300 hover:border-slate-700'
+                ? 'bg-emerald-500/10 border-emerald-500/40'
+                : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
             }`}
           >
-            <div className="text-xs font-semibold">{p.fullName}</div>
-            <div className="text-[11px] font-mono text-slate-400">{p.vua}</div>
-            <div className="text-[10px] text-emerald-400/80 mt-0.5">{p.personaTag}</div>
+            <div className="text-xs font-semibold truncate">{p.fullName}</div>
+            <div className="text-[11px] font-mono text-[var(--text-muted)]">{p.vua}</div>
+            <div className="text-[10px] text-emerald-400 mt-0.5 truncate">{p.personaTag}</div>
           </button>
         ))}
       </div>
 
       {activePersona && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          {/* Accounts & Ledgers */}
           <div className="lg:col-span-2 space-y-4">
-            {activePersona.accounts.map((acc) => (
-              <div key={acc.id} className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold">{acc.fipId}</span>
-                      <span className="text-[11px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 font-mono">
-                        {acc.fiType} · {acc.accType}
-                      </span>
-                    </div>
-                    <div className="text-xs font-mono text-slate-400 mt-0.5">
-                      {acc.maskedAccNumber} {acc.ifscCode ? `· ${acc.ifscCode}` : ''}
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-[11px] text-slate-400">Current Balance</div>
-                    <div className="text-lg font-bold font-mono text-emerald-400">₹{acc.currentBalance}</div>
-                  </div>
-                </div>
+            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+              <Search className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+              <input
+                value={narrationFilter}
+                onChange={(e) => setNarrationFilter(e.target.value)}
+                placeholder="Filter transactions by narration (e.g. SWIGGY, ACH, RTN, NEFT)..."
+                className="flex-1 bg-transparent text-xs focus:outline-none"
+              />
+            </div>
 
-                {acc.recentTransactions.length > 0 && (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-xs">
-                      <thead>
-                        <tr className="text-left text-slate-500 border-b border-slate-800">
-                          <th className="py-1.5 pr-2">Date</th>
-                          <th className="py-1.5 pr-2">Narration</th>
-                          <th className="py-1.5 pr-2">Mode</th>
-                          <th className="py-1.5 pr-2 text-right">Amount</th>
-                          <th className="py-1.5 text-right">Balance</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {acc.recentTransactions.slice(0, 6).map((t) => (
-                          <tr key={t.id} className="border-b border-slate-800/50">
-                            <td className="py-1.5 pr-2 font-mono text-slate-400 whitespace-nowrap">{t.valueDate}</td>
-                            <td className="py-1.5 pr-2 text-slate-200 max-w-[200px] truncate">{t.narration}</td>
-                            <td className="py-1.5 pr-2 font-mono text-slate-400">{t.mode}</td>
-                            <td className={`py-1.5 pr-2 font-mono text-right whitespace-nowrap ${t.type === 'CREDIT' ? 'text-emerald-400' : 'text-rose-400'}`}>
-                              <span className="inline-flex items-center gap-0.5">
-                                {t.type === 'CREDIT' ? <ArrowDownRight className="w-3 h-3" /> : <ArrowUpRight className="w-3 h-3" />}
-                                ₹{t.amount}
-                              </span>
-                            </td>
-                            <td className="py-1.5 font-mono text-right text-slate-300">₹{t.balanceAfter}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-
-                {acc.holdings.length > 0 && (
-                  <div className="space-y-1.5">
-                    {acc.holdings.map((h) => (
-                      <div key={h.id} className="flex justify-between text-xs p-2 rounded bg-slate-950/60 border border-slate-800">
-                        <span className="text-slate-200">{h.schemeName}</span>
-                        <span className="font-mono text-emerald-400">₹{h.currentValue} ({h.closingUnits} units)</span>
+            {activePersona.accounts.map((acc) => {
+              const txns = acc.recentTransactions.filter(
+                (t) => !narrationFilter || t.narration.toLowerCase().includes(narrationFilter.toLowerCase()),
+              );
+              return (
+                <div key={acc.id} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold">{acc.fipId}</span>
+                        <span className="text-[10px] px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-subtle)] font-mono">
+                          {acc.fiType} · {acc.accType}
+                        </span>
                       </div>
-                    ))}
+                      <div className="text-xs font-mono text-[var(--text-muted)] mt-0.5">
+                        {acc.maskedAccNumber} {acc.ifscCode ? `· ${acc.ifscCode}` : ''}
+                      </div>
+                    </div>
+                    {acc.currentBalance !== '0.00' && (
+                      <div className="text-right">
+                        <div className="text-[10px] text-[var(--text-muted)]">Current Value / Balance</div>
+                        <div className="text-base font-bold font-mono tabular-nums text-emerald-400">₹{acc.currentBalance}</div>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            ))}
+
+                  {txns.length > 0 && (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="text-left text-[var(--text-muted)] border-b border-[var(--border-subtle)]">
+                            <th className="py-1.5 pr-2">Date</th>
+                            <th className="py-1.5 pr-2">Narration</th>
+                            <th className="py-1.5 pr-2 text-right">Amount</th>
+                            <th className="py-1.5 text-right">Balance</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {txns.slice(0, 8).map((t) => (
+                            <tr key={t.id} className="border-b border-[var(--border-subtle)]/50">
+                              <td className="py-1.5 pr-2 font-mono tabular-nums text-[var(--text-muted)] whitespace-nowrap">{t.valueDate}</td>
+                              <td className="py-1.5 pr-2 font-mono text-[11px] max-w-[240px] truncate">{t.narration}</td>
+                              <td className={`py-1.5 pr-2 font-mono tabular-nums text-right whitespace-nowrap ${t.type === 'CREDIT' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                <span className="inline-flex items-center gap-0.5">
+                                  {t.type === 'CREDIT' ? <ArrowDownRight className="w-3 h-3" /> : <ArrowUpRight className="w-3 h-3" />}
+                                  ₹{t.amount}
+                                </span>
+                              </td>
+                              <td className="py-1.5 font-mono tabular-nums text-right">₹{t.balanceAfter}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {acc.equityHoldings?.length > 0 && (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs font-mono tabular-nums">
+                        <thead>
+                          <tr className="text-left text-[var(--text-muted)] border-b border-[var(--border-subtle)]">
+                            <th className="py-1">Symbol</th><th className="py-1 text-right">Units</th><th className="py-1 text-right">LTP</th><th className="py-1 text-right">Value</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {acc.equityHoldings.map((e) => (
+                            <tr key={e.id} className="border-b border-[var(--border-subtle)]/50">
+                              <td className="py-1 font-semibold">{e.symbol}</td>
+                              <td className="py-1 text-right">{e.units}</td>
+                              <td className="py-1 text-right">₹{e.ltp}</td>
+                              <td className="py-1 text-right text-emerald-400">₹{e.currentValue}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {acc.gstReturns?.length > 0 && (
+                    <div className="overflow-x-auto max-h-48 overflow-y-auto">
+                      <table className="w-full text-xs font-mono tabular-nums">
+                        <thead>
+                          <tr className="text-left text-[var(--text-muted)] border-b border-[var(--border-subtle)]">
+                            <th className="py-1">Return</th><th className="py-1">Period</th><th className="py-1">Status</th><th className="py-1 text-right">Taxable</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {acc.gstReturns.slice(0, 10).map((g) => (
+                            <tr key={g.id} className="border-b border-[var(--border-subtle)]/50">
+                              <td className="py-1">{g.returnType}</td>
+                              <td className="py-1">{g.returnPeriod}</td>
+                              <td className={`py-1 ${g.filedOnTime ? 'text-emerald-400' : 'text-amber-400'}`}>{g.filedOnTime ? 'ON TIME' : 'LATE'}</td>
+                              <td className="py-1 text-right">₹{g.taxableValue}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {acc.holdings?.length > 0 && (
+                    <div className="space-y-1">
+                      {acc.holdings.map((h) => (
+                        <div key={h.id} className="flex justify-between text-xs p-2 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+                          <span>{h.schemeName}</span>
+                          <span className="font-mono tabular-nums text-emerald-400">₹{h.currentValue}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {acc.insurancePolicies?.length > 0 && (
+                    <div className="space-y-1">
+                      {acc.insurancePolicies.map((p) => (
+                        <div key={p.id} className="flex justify-between text-xs p-2 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+                          <span>{p.insurerName} ({p.policyType} · Sec {p.taxSection})</span>
+                          <span className="font-mono tabular-nums text-emerald-400">Cover ₹{p.sumAssured}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {acc.fiType === 'NPS' && (
+                    <div className="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums">
+                      <div className="p-2 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+                        <div className="text-[var(--text-muted)]">Equity</div>
+                        <div>₹{String(acc.metadata?.equityAssetValue || '0')}</div>
+                      </div>
+                      <div className="p-2 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+                        <div className="text-[var(--text-muted)]">Corp Debt</div>
+                        <div>₹{String(acc.metadata?.corporateDebtValue || '0')}</div>
+                      </div>
+                      <div className="p-2 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)]">
+                        <div className="text-[var(--text-muted)]">Govt Sec</div>
+                        <div>₹{String(acc.metadata?.govtSecuritiesValue || '0')}</div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
 
-          {/* Time Travel / Inject Transaction */}
-          <form onSubmit={handleInject} className="rounded-xl border border-slate-800 bg-slate-900/60 p-4 space-y-4 h-fit">
-            <div className="flex items-center gap-2 text-sm font-semibold">
+          <form onSubmit={handleInject} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3 h-fit">
+            <div className="flex items-center gap-2 text-xs font-semibold">
               <PlusCircle className="w-4 h-4 text-emerald-400" /> Time Travel / Inject Transaction
             </div>
-
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Target Account</label>
-              <select
-                value={accountId}
-                onChange={(e) => setAccountId(e.target.value)}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200"
-              >
-                {activePersona.accounts
-                  .filter((a) => a.fiType === 'DEPOSIT')
-                  .map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.fipId} ({a.maskedAccNumber}) — ₹{a.currentBalance}
-                    </option>
-                  ))}
+            <select
+              value={accountId}
+              onChange={(e) => setAccountId(e.target.value)}
+              className="w-full px-2.5 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs"
+            >
+              {activePersona.accounts
+                .filter((a) => a.fiType === 'DEPOSIT')
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.fipId} ({a.maskedAccNumber}) — ₹{a.currentBalance}
+                  </option>
+                ))}
+            </select>
+            <div className="grid grid-cols-2 gap-2">
+              <select value={txnType} onChange={(e) => setTxnType(e.target.value as 'CREDIT' | 'DEBIT')} className="px-2.5 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs">
+                <option value="DEBIT">DEBIT</option>
+                <option value="CREDIT">CREDIT</option>
+              </select>
+              <select value={txnMode} onChange={(e) => setTxnMode(e.target.value)} className="px-2.5 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs">
+                <option value="UPI">UPI</option><option value="NEFT">NEFT</option><option value="IMPS">IMPS</option><option value="ACH">ACH</option>
               </select>
             </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Type</label>
-                <select
-                  value={txnType}
-                  onChange={(e) => setTxnType(e.target.value as 'CREDIT' | 'DEBIT')}
-                  className="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200"
-                >
-                  <option value="DEBIT">DEBIT</option>
-                  <option value="CREDIT">CREDIT</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs text-slate-400 mb-1">Mode</label>
-                <select
-                  value={txnMode}
-                  onChange={(e) => setTxnMode(e.target.value)}
-                  className="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200"
-                >
-                  <option value="UPI">UPI</option>
-                  <option value="NEFT">NEFT</option>
-                  <option value="IMPS">IMPS</option>
-                  <option value="ACH">ACH</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Amount (INR)</label>
-              <input
-                type="text"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-slate-200"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Narration</label>
-              <input
-                type="text"
-                value={narration}
-                onChange={(e) => setNarration(e.target.value)}
-                className="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200"
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
-            >
+            <input type="text" value={amount} onChange={(e) => setAmount(e.target.value)} className="w-full px-2.5 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono" />
+            <input type="text" value={narration} onChange={(e) => setNarration(e.target.value)} className="w-full px-2.5 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono" />
+            <button type="submit" className="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer">
               Inject & Recalculate Ledger
             </button>
-
             {injectMsg && <div className="text-xs text-emerald-400 font-mono">{injectMsg}</div>}
           </form>
         </div>

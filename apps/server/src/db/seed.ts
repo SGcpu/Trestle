@@ -10,9 +10,24 @@ import {
   mockAccounts,
   mockTransactions,
   mockMfHoldings,
+  mockEquityHoldings,
+  mockEquityTxns,
+  mockGstReturns,
+  mockInsurancePolicies,
   ifscDirectory,
   bbpsBillers,
 } from './schema.js';
+import {
+  mulberry32,
+  dateAtMonthDay,
+  finalizeBalancedTransactions,
+  generate12MonthSalariedTxns,
+  generate12MonthMsmeTxns,
+  generate12MonthHighRiskTxns,
+  generate12MonthGigTxns,
+  generate12MonthMuleTxns,
+  generate12MonthRetireeTxns,
+} from './mock-generator.js';
 
 export const DEFAULT_WORKSPACE_ID = 'dev_sandbox_01';
 export const DEFAULT_CLIENT_ID = 'cli_opensetu_dev_01';
@@ -30,58 +45,8 @@ export function secretPreview(secret: string): string {
   return `${secret.slice(0, 4)}...${secret.slice(-4)}`;
 }
 
-interface RawTxnSpec {
-  daysAgo: number;
-  hour?: number;
-  type: 'CREDIT' | 'DEBIT';
-  mode: 'UPI' | 'NEFT' | 'IMPS' | 'ATM' | 'CARD' | 'ACH' | 'INTEREST' | 'FT' | 'OTHERS';
-  amountPaise: bigint;
-  narration: string;
-}
-
-function buildBalancedTxns(
-  accountId: string,
-  openingBalancePaise: bigint,
-  specs: RawTxnSpec[],
-  prefix: string,
-) {
-  // Sort chronologically (oldest first = largest daysAgo first)
-  const sorted = [...specs].sort((a, b) => b.daysAgo - a.daysAgo);
-  let running = openingBalancePaise;
-  const now = Date.now();
-  const rows = sorted.map((spec, idx) => {
-    const ts = new Date(now - spec.daysAgo * 86_400_000);
-    if (spec.hour !== undefined) {
-      ts.setUTCHours(spec.hour, 15, 0, 0);
-    } else {
-      ts.setUTCHours(10, (idx * 7) % 55, 0, 0);
-    }
-    if (spec.type === 'CREDIT') {
-      running += spec.amountPaise;
-    } else {
-      running -= spec.amountPaise;
-    }
-    const seq = String(idx + 1).padStart(4, '0');
-    return {
-      id: `${prefix}_txn_${seq}`,
-      accountId,
-      txnId: `TXN${prefix.toUpperCase()}${seq}`,
-      referenceRrn: `${410000000000 + idx * 13 + prefix.length}`,
-      type: spec.type,
-      mode: spec.mode,
-      amountPaise: spec.amountPaise,
-      balanceAfterPaise: running,
-      narration: spec.narration,
-      valueDate: ts.toISOString().slice(0, 10),
-      txnTimestamp: ts,
-    };
-  });
-
-  return { rows, closingBalancePaise: running };
-}
-
 export async function seedDatabase(db: AppDatabase, port = Number(process.env.PORT || 4000)): Promise<void> {
-  // 1. System RSA-2048 Keypair for Detached JWS & Consent Artefacts
+  // 1. System RSA-2048 Keypair
   const existingKey = await db
     .select()
     .from(systemKeys)
@@ -96,18 +61,12 @@ export async function seedDatabase(db: AppDatabase, port = Number(process.env.PO
     });
     const josePub = await importSPKI(publicKey, 'RS256');
     const jwk = await exportJWK(josePub);
-    const publicJwk = {
-      ...jwk,
-      kid: DEFAULT_KID,
-      alg: 'RS256',
-      use: 'sig',
-    };
     await db
       .insert(systemKeys)
       .values({
         kid: DEFAULT_KID,
         alg: 'RS256',
-        publicJwk,
+        publicJwk: { ...jwk, kid: DEFAULT_KID, alg: 'RS256', use: 'sig' },
         privatePem: privateKey,
       })
       .onConflictDoNothing();
@@ -133,7 +92,7 @@ export async function seedDatabase(db: AppDatabase, port = Number(process.env.PO
     })
     .onConflictDoNothing();
 
-  // 3. 7 Mock FIPs
+  // 3. 11 Mock FIPs
   const fips = [
     { id: 'HDFC-FIP', name: 'HDFC Bank Ltd.', fipType: 'BANK', status: 'ONLINE', simulatedLatencyMs: 350 },
     { id: 'SBI-FIP', name: 'State Bank of India', fipType: 'BANK', status: 'ONLINE', simulatedLatencyMs: 450 },
@@ -142,18 +101,26 @@ export async function seedDatabase(db: AppDatabase, port = Number(process.env.PO
     { id: 'AXIS-FIP', name: 'Axis Bank Ltd.', fipType: 'BANK', status: 'ONLINE', simulatedLatencyMs: 360 },
     { id: 'YES-FIP', name: 'Yes Bank Ltd.', fipType: 'BANK', status: 'ONLINE', simulatedLatencyMs: 420 },
     { id: 'CAMS-MF-FIP', name: 'CAMS Mutual Fund Central', fipType: 'MUTUAL_FUNDS', status: 'ONLINE', simulatedLatencyMs: 500 },
+    { id: 'CDSL-FIP', name: 'CDSL Depository (Equities)', fipType: 'EQUITIES', status: 'ONLINE', simulatedLatencyMs: 350 },
+    { id: 'CAMS-NPS-FIP', name: 'CAMS CRA (NPS)', fipType: 'NPS', status: 'ONLINE', simulatedLatencyMs: 400 },
+    { id: 'GSTN-FIP', name: 'GST Network (GSTR-1/3B)', fipType: 'GST', status: 'ONLINE', simulatedLatencyMs: 450 },
+    { id: 'HDFC-LIFE-FIP', name: 'HDFC Life & Health Insurance', fipType: 'INSURANCE', status: 'ONLINE', simulatedLatencyMs: 380 },
   ];
   for (const fip of fips) {
     await db.insert(fipInstitutions).values(fip).onConflictDoNothing();
   }
 
-  // 4. 4 Indian Financial Personas
+  // 4. 8 Indian Financial Personas (Deterministic PRNG)
   const existingCustomers = await db
     .select()
     .from(mockCustomers)
     .where(eq(mockCustomers.workspaceId, DEFAULT_WORKSPACE_ID));
 
   if (existingCustomers.length === 0) {
+    const rng = mulberry32(20261217);
+    const now = new Date();
+    const anchor = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0));
+
     await db.insert(mockCustomers).values([
       {
         id: 'cust_aarav',
@@ -177,7 +144,7 @@ export async function seedDatabase(db: AppDatabase, port = Number(process.env.PO
         email: 'priya.nair@studio.in',
         pan: 'ABCPN5678K',
         address: '18 Panampilly Nagar, Kochi, KL 682036',
-        personaTag: 'Freelancer / MSME',
+        personaTag: 'MSME / Freelance Studio',
       },
       {
         id: 'cust_rohan',
@@ -189,7 +156,7 @@ export async function seedDatabase(db: AppDatabase, port = Number(process.env.PO
         email: 'rohan.kulkarni@example.in',
         pan: 'ABCPK9012M',
         address: '72 Kothrud Paud Rd, Pune, MH 411038',
-        personaTag: 'High-Risk / Anomaly Profile',
+        personaTag: 'High-Risk / Over-Leveraged',
       },
       {
         id: 'cust_meera',
@@ -201,237 +168,137 @@ export async function seedDatabase(db: AppDatabase, port = Number(process.env.PO
         email: 'meera.joshi@example.in',
         pan: 'ABCPJ3456P',
         address: '11 Malviya Nagar, Jaipur, RJ 302017',
-        personaTag: 'Empty / New-to-Bank',
+        personaTag: 'New-to-Bank / Empty State',
+      },
+      {
+        id: 'cust_vikram',
+        workspaceId: DEFAULT_WORKSPACE_ID,
+        vua: '9876500004@openaa',
+        mobile: '9876500004',
+        fullName: 'Vikram Yadav',
+        dob: '1997-04-19',
+        email: 'vikram.yadav@example.in',
+        pan: 'ABCPY7812R',
+        address: '24 Gomti Nagar, Lucknow, UP 226010',
+        personaTag: 'Gig Economy / Thin-File',
+      },
+      {
+        id: 'cust_ananya',
+        workspaceId: DEFAULT_WORKSPACE_ID,
+        vua: '9876500005@openaa',
+        mobile: '9876500005',
+        fullName: 'Ananya Singhania',
+        dob: '1984-08-29',
+        email: 'ananya.singhania@wealth.in',
+        pan: 'ABCPS4411L',
+        address: '14 Worli Sea Face, Mumbai, MH 400018',
+        personaTag: 'HNI Multi-Asset Investor',
+      },
+      {
+        id: 'cust_karan',
+        workspaceId: DEFAULT_WORKSPACE_ID,
+        vua: '9876500006@openaa',
+        mobile: '9876500006',
+        fullName: 'Karan Verma',
+        dob: '1993-01-17',
+        email: 'karan.verma@example.in',
+        pan: 'ABCPV2299Q',
+        address: '89 Sector 18, Noida, UP 201301',
+        personaTag: 'Fraud / Mule Pattern Account',
+      },
+      {
+        id: 'cust_suresh',
+        workspaceId: DEFAULT_WORKSPACE_ID,
+        vua: '9876500007@openaa',
+        mobile: '9876500007',
+        fullName: 'Suresh Kulkarni',
+        dob: '1958-12-03',
+        email: 'suresh.kulkarni@example.in',
+        pan: 'ABCPK1122N',
+        address: '5 Shivaji Nagar, Nagpur, MH 440010',
+        personaTag: 'Retiree / Pensioner',
       },
     ]);
 
-    // --- Persona 1: Aarav Deshmukh ---
-    const aaravHdfcSpecs: RawTxnSpec[] = [];
-    for (let m = 5; m >= 0; m--) {
-      const base = m * 30;
-      aaravHdfcSpecs.push(
-        { daysAgo: base + 27, type: 'CREDIT', mode: 'NEFT', amountPaise: 14500000n, narration: 'NEFT-SALARY-ACME TECH INDIA PVT LTD' },
-        { daysAgo: base + 24, type: 'DEBIT', mode: 'ACH', amountPaise: 2800000n, narration: 'ACH-DR-HDFC HOME LOAN EMI' },
-        { daysAgo: base + 20, type: 'DEBIT', mode: 'UPI', amountPaise: 84500n, narration: 'UPI/SWIGGY/swiggy@icici/Dinner order' },
-        { daysAgo: base + 15, type: 'DEBIT', mode: 'UPI', amountPaise: 142000n, narration: 'UPI/ZEPTO/zepto@ybl/Groceries' },
-        { daysAgo: base + 10, type: 'DEBIT', mode: 'UPI', amountPaise: 65000n, narration: 'UPI/ZOMATO/zomato@hdfcbank/Lunch' },
-        { daysAgo: base + 5, type: 'DEBIT', mode: 'NEFT', amountPaise: 1500000n, narration: 'NEFT-SIP-CAMS MUTUAL FUND' },
-      );
-    }
-    const aaravHdfcOpen = 12000000n; // ₹1,20,000.00
-    const aaravHdfc = buildBalancedTxns('acc_aarav_hdfc', aaravHdfcOpen, aaravHdfcSpecs, 'ahdfc');
+    // Generate 12-month balanced DEPOSIT ledgers
+    const aaravHdfc = finalizeBalancedTransactions('acc_aarav_hdfc', 15000000n, generate12MonthSalariedTxns(anchor, rng), 'ahdfc', rng);
+    const aaravIcici = finalizeBalancedTransactions(
+      'acc_aarav_icici',
+      4500000n,
+      [
+        { txnTimestamp: dateAtMonthDay(anchor, 2, 15, 11, 0), type: 'CREDIT', mode: 'IMPS', amountPaise: 2500000n, narration: 'IMPS/P2A/410099112233/SELF HDFC/HDFC0000001/XFER' },
+        { txnTimestamp: dateAtMonthDay(anchor, 1, 18, 16, 0), type: 'DEBIT', mode: 'CARD', amountPaise: 1245000n, narration: 'POS 4111XXXXXXXX9012 ICICI SAPPHIRO CC' },
+      ],
+      'aicici',
+      rng,
+    );
+    const priyaAxis = finalizeBalancedTransactions('acc_priya_axis', 21000000n, generate12MonthMsmeTxns(anchor, rng), 'paxis', rng);
+    const priyaSbi = finalizeBalancedTransactions(
+      'acc_priya_sbi',
+      8200000n,
+      [
+        { txnTimestamp: dateAtMonthDay(anchor, 1, 16, 12, 0), type: 'CREDIT', mode: 'IMPS', amountPaise: 3000000n, narration: 'IMPS/P2A/410088112244/AXIS CURRENT/UTIB0000001/DRAW' },
+        { txnTimestamp: dateAtMonthDay(anchor, 0, 7, 18, 0), type: 'DEBIT', mode: 'UPI', amountPaise: 620000n, narration: 'UPI/DR/410088112255/BIGBASKET/ICICI/bb@icici/GROCERY' },
+      ],
+      'psbi',
+      rng,
+    );
+    const rohanKotak = finalizeBalancedTransactions('acc_rohan_kotak', 3200000n, generate12MonthHighRiskTxns(anchor, rng), 'rkotak', rng);
+    const rohanYes = finalizeBalancedTransactions(
+      'acc_rohan_yes',
+      1200000n,
+      [
+        { txnTimestamp: dateAtMonthDay(anchor, 1, 10, 14, 0), type: 'CREDIT', mode: 'UPI', amountPaise: 1000000n, narration: 'UPI/CR/410077112266/FRIEND/YESB/friend@ybl/LOAN' },
+        { txnTimestamp: dateAtMonthDay(anchor, 0, 9, 1, 30), type: 'DEBIT', mode: 'UPI', amountPaise: 980000n, narration: 'UPI/DR/410077112277/GAMING/YESB/spinwin@yesbank/PLAY' },
+      ],
+      'ryes',
+      rng,
+    );
+    const vikramSbi = finalizeBalancedTransactions('acc_vikram_sbi', 850000n, generate12MonthGigTxns(anchor, rng), 'vsbi', rng);
+    const ananyaHdfc = finalizeBalancedTransactions('acc_ananya_hdfc', 85000000n, generate12MonthSalariedTxns(anchor, rng), 'anhdfc', rng);
+    const karanYes = finalizeBalancedTransactions('acc_karan_yes', 450000n, generate12MonthMuleTxns(anchor, rng), 'kyes', rng);
+    const sureshSbi = finalizeBalancedTransactions('acc_suresh_sbi', 32000000n, generate12MonthRetireeTxns(anchor, rng), 'ssbi', rng);
 
-    const aaravIciciSpecs: RawTxnSpec[] = [];
-    for (let m = 5; m >= 0; m--) {
-      const base = m * 30;
-      aaravIciciSpecs.push(
-        { daysAgo: base + 22, type: 'CREDIT', mode: 'IMPS', amountPaise: 2500000n, narration: 'IMPS/SELF TRANSFER FROM HDFC' },
-        { daysAgo: base + 18, type: 'DEBIT', mode: 'CARD', amountPaise: 1245000n, narration: 'CC BILL PAYMENT ICICI SAPPHIRO' },
-        { daysAgo: base + 12, type: 'DEBIT', mode: 'UPI', amountPaise: 199900n, narration: 'UPI/AMAZON/amazon@apl/Electronics' },
-        { daysAgo: base + 4, type: 'DEBIT', mode: 'ATM', amountPaise: 500000n, narration: 'ATM WDL INDIRANAGAR BLR' },
-      );
-    }
-    const aaravIciciOpen = 4500000n; // ₹45,000.00
-    const aaravIcici = buildBalancedTxns('acc_aarav_icici', aaravIciciOpen, aaravIciciSpecs, 'aicici');
-
-    // --- Persona 2: Priya Nair ---
-    const priyaAxisSpecs: RawTxnSpec[] = [];
-    const clientAmounts = [9500000n, 13200000n, 7800000n, 16500000n, 11000000n, 14800000n];
-    for (let m = 5; m >= 0; m--) {
-      const base = m * 30;
-      const amt = clientAmounts[m];
-      priyaAxisSpecs.push(
-        { daysAgo: base + 25, type: 'CREDIT', mode: 'NEFT', amountPaise: amt, narration: `NEFT-CLIENT INV-${106 - m} LESS 10% TDS SEC 194J` },
-        { daysAgo: base + 19, type: 'DEBIT', mode: 'CARD', amountPaise: 1450000n, narration: 'AWS / CLOUDFLARE SAAS INFRA' },
-        { daysAgo: base + 11, type: 'DEBIT', mode: 'IMPS', amountPaise: 3000000n, narration: 'IMPS/SELF TRANSFER SBI SAVINGS' },
-      );
-      if (m === 3 || m === 0) {
-        priyaAxisSpecs.push({
-          daysAgo: base + 6,
-          type: 'DEBIT',
-          mode: 'NEFT',
-          amountPaise: 4500000n,
-          narration: 'CHALLAN 280 QUARTERLY ADVANCE TAX',
-        });
-      }
-    }
-    const priyaAxisOpen = 21000000n; // ₹2,10,000.00
-    const priyaAxis = buildBalancedTxns('acc_priya_axis', priyaAxisOpen, priyaAxisSpecs, 'paxis');
-
-    const priyaSbiSpecs: RawTxnSpec[] = [];
-    for (let m = 5; m >= 0; m--) {
-      const base = m * 30;
-      priyaSbiSpecs.push(
-        { daysAgo: base + 11, type: 'CREDIT', mode: 'IMPS', amountPaise: 3000000n, narration: 'IMPS/FROM AXIS CURRENT' },
-        { daysAgo: base + 7, type: 'DEBIT', mode: 'UPI', amountPaise: 620000n, narration: 'UPI/BIGBASKET/bb@icici/Household' },
-        { daysAgo: base + 2, type: 'DEBIT', mode: 'UPI', amountPaise: 340000n, narration: 'UPI/KSEB/kseb@sbi/Electricity Bill' },
-      );
-    }
-    const priyaSbiOpen = 8200000n;
-    const priyaSbi = buildBalancedTxns('acc_priya_sbi', priyaSbiOpen, priyaSbiSpecs, 'psbi');
-
-    // --- Persona 3: Rohan Kulkarni ---
-    const rohanKotakSpecs: RawTxnSpec[] = [];
-    for (let m = 5; m >= 0; m--) {
-      const base = m * 30;
-      rohanKotakSpecs.push(
-        { daysAgo: base + 26, type: 'CREDIT', mode: 'NEFT', amountPaise: 7500000n, narration: 'NEFT-SALARY-APEX LOGISTICS' },
-        { daysAgo: base + 22, type: 'DEBIT', mode: 'ACH', amountPaise: 2950000n, narration: 'ACH-DR-BAJAJ FINSERV PERSONAL LOAN' },
-        { daysAgo: base + 18, type: 'DEBIT', mode: 'ACH', amountPaise: 1850000n, narration: 'ACH-DR-CRED CASH EMI' },
-        { daysAgo: base + 14, type: 'DEBIT', mode: 'UPI', amountPaise: 1500000n, hour: 2, narration: 'UPI/P2P/unknown99@ybl/Late night transfer' },
-      );
-      if (m === 2 || m === 1) {
-        rohanKotakSpecs.push({
-          daysAgo: base + 10,
-          type: 'DEBIT',
-          mode: 'OTHERS',
-          amountPaise: 59000n,
-          narration: 'ECS/NACH RETURN PENALTY CHG + GST',
-        });
-      }
-    }
-    const rohanKotakOpen = 3200000n;
-    const rohanKotak = buildBalancedTxns('acc_rohan_kotak', rohanKotakOpen, rohanKotakSpecs, 'rkotak');
-
-    const rohanYesSpecs: RawTxnSpec[] = [];
-    for (let m = 5; m >= 0; m--) {
-      const base = m * 30;
-      rohanYesSpecs.push(
-        { daysAgo: base + 15, type: 'CREDIT', mode: 'UPI', amountPaise: 1000000n, narration: 'UPI/CASH DEPOSIT REF' },
-        { daysAgo: base + 9, type: 'DEBIT', mode: 'UPI', amountPaise: 980000n, hour: 1, narration: 'UPI/GAMING/spinwin@yesbank/Transfer' },
-      );
-    }
-    const rohanYesOpen = 1200000n;
-    const rohanYes = buildBalancedTxns('acc_rohan_yes', rohanYesOpen, rohanYesSpecs, 'ryes');
-
-    // Insert Accounts
     await db.insert(mockAccounts).values([
-      {
-        id: 'acc_aarav_hdfc',
-        customerId: 'cust_aarav',
-        fipId: 'HDFC-FIP',
-        fiType: 'DEPOSIT',
-        accType: 'SAVINGS',
-        linkRefNumber: 'LNK-HDFC-4821',
-        maskedAccNumber: 'XXXXXX4821',
-        ifscCode: 'HDFC0000001',
-        branch: 'Indiranagar, Bengaluru',
-        openingBalancePaise: aaravHdfcOpen,
-        currentBalancePaise: aaravHdfc.closingBalancePaise,
-        metadataJson: { micrCode: '560240002', currency: 'INR' },
-      },
-      {
-        id: 'acc_aarav_fd',
-        customerId: 'cust_aarav',
-        fipId: 'HDFC-FIP',
-        fiType: 'TERM_DEPOSIT',
-        accType: 'FIXED_DEPOSIT',
-        linkRefNumber: 'LNK-HDFC-FD99',
-        maskedAccNumber: 'XXXXXX4899',
-        ifscCode: 'HDFC0000001',
-        branch: 'Indiranagar, Bengaluru',
-        openingBalancePaise: 50000000n,
-        currentBalancePaise: 53625000n,
-        metadataJson: { interestRate: '7.25', tenureMonths: 24, maturityDate: '2027-06-15' },
-      },
-      {
-        id: 'acc_aarav_icici',
-        customerId: 'cust_aarav',
-        fipId: 'ICICI-FIP',
-        fiType: 'DEPOSIT',
-        accType: 'SAVINGS',
-        linkRefNumber: 'LNK-ICICI-9012',
-        maskedAccNumber: 'XXXXXX9012',
-        ifscCode: 'ICIC0000001',
-        branch: 'Koramangala, Bengaluru',
-        openingBalancePaise: aaravIciciOpen,
-        currentBalancePaise: aaravIcici.closingBalancePaise,
-        metadataJson: { micrCode: '560229004', currency: 'INR' },
-      },
-      {
-        id: 'acc_aarav_mf',
-        customerId: 'cust_aarav',
-        fipId: 'CAMS-MF-FIP',
-        fiType: 'MUTUAL_FUNDS',
-        accType: 'FOLIO',
-        linkRefNumber: 'LNK-CAMS-9012',
-        maskedAccNumber: 'FOLIO-XXXX9012',
-        ifscCode: null,
-        branch: 'CAMS Central',
-        openingBalancePaise: 0n,
-        currentBalancePaise: 48500000n,
-        metadataJson: { folioNumber: '9102837465' },
-      },
-      {
-        id: 'acc_priya_axis',
-        customerId: 'cust_priya',
-        fipId: 'AXIS-FIP',
-        fiType: 'DEPOSIT',
-        accType: 'CURRENT',
-        linkRefNumber: 'LNK-AXIS-7710',
-        maskedAccNumber: 'XXXXXX7710',
-        ifscCode: 'UTIB0000001',
-        branch: 'MG Road, Kochi',
-        openingBalancePaise: priyaAxisOpen,
-        currentBalancePaise: priyaAxis.closingBalancePaise,
-        metadataJson: { micrCode: '682211002', currency: 'INR' },
-      },
-      {
-        id: 'acc_priya_sbi',
-        customerId: 'cust_priya',
-        fipId: 'SBI-FIP',
-        fiType: 'DEPOSIT',
-        accType: 'SAVINGS',
-        linkRefNumber: 'LNK-SBI-1104',
-        maskedAccNumber: 'XXXXXX1104',
-        ifscCode: 'SBIN0000001',
-        branch: 'Panampilly Nagar, Kochi',
-        openingBalancePaise: priyaSbiOpen,
-        currentBalancePaise: priyaSbi.closingBalancePaise,
-        metadataJson: { micrCode: '682002001', currency: 'INR' },
-      },
-      {
-        id: 'acc_rohan_kotak',
-        customerId: 'cust_rohan',
-        fipId: 'KOTAK-FIP',
-        fiType: 'DEPOSIT',
-        accType: 'SAVINGS',
-        linkRefNumber: 'LNK-KOTAK-3390',
-        maskedAccNumber: 'XXXXXX3390',
-        ifscCode: 'KKBK0000001',
-        branch: 'Kothrud, Pune',
-        openingBalancePaise: rohanKotakOpen,
-        currentBalancePaise: rohanKotak.closingBalancePaise,
-        metadataJson: { micrCode: '411485002', currency: 'INR' },
-      },
-      {
-        id: 'acc_rohan_yes',
-        customerId: 'cust_rohan',
-        fipId: 'YES-FIP',
-        fiType: 'DEPOSIT',
-        accType: 'SAVINGS',
-        linkRefNumber: 'LNK-YES-5512',
-        maskedAccNumber: 'XXXXXX5512',
-        ifscCode: 'YESB0000001',
-        branch: 'Shivajinagar, Pune',
-        openingBalancePaise: rohanYesOpen,
-        currentBalancePaise: rohanYes.closingBalancePaise,
-        metadataJson: { micrCode: '411532001', currency: 'INR' },
-      },
-      {
-        id: 'acc_meera_sbi',
-        customerId: 'cust_meera',
-        fipId: 'SBI-FIP',
-        fiType: 'DEPOSIT',
-        accType: 'SAVINGS',
-        linkRefNumber: 'LNK-SBI-0001',
-        maskedAccNumber: 'XXXXXX0001',
-        ifscCode: 'SBIN0000001',
-        branch: 'Malviya Nagar, Jaipur',
-        openingBalancePaise: 50000n,
-        currentBalancePaise: 50000n,
-        metadataJson: { micrCode: '302002011', currency: 'INR' },
-      },
+      // 1. Aarav
+      { id: 'acc_aarav_hdfc', customerId: 'cust_aarav', fipId: 'HDFC-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: 'LNK-HDFC-4821', maskedAccNumber: 'XXXXXX4821', ifscCode: 'HDFC0000001', branch: 'Indiranagar, Bengaluru', openingBalancePaise: 15000000n, currentBalancePaise: aaravHdfc.closingBalancePaise, metadataJson: { micrCode: '560240002', currency: 'INR' } },
+      { id: 'acc_aarav_fd', customerId: 'cust_aarav', fipId: 'HDFC-FIP', fiType: 'TERM_DEPOSIT', accType: 'FIXED_DEPOSIT', linkRefNumber: 'LNK-HDFC-FD99', maskedAccNumber: 'XXXXXX4899', ifscCode: 'HDFC0000001', branch: 'Indiranagar, Bengaluru', openingBalancePaise: 50000000n, currentBalancePaise: 53625000n, metadataJson: { interestRate: '7.25', tenureMonths: 24, maturityDate: '2027-06-15' } },
+      { id: 'acc_aarav_icici', customerId: 'cust_aarav', fipId: 'ICICI-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: 'LNK-ICICI-9012', maskedAccNumber: 'XXXXXX9012', ifscCode: 'ICIC0000001', branch: 'Koramangala, Bengaluru', openingBalancePaise: 4500000n, currentBalancePaise: aaravIcici.closingBalancePaise, metadataJson: { micrCode: '560229004', currency: 'INR' } },
+      { id: 'acc_aarav_mf', customerId: 'cust_aarav', fipId: 'CAMS-MF-FIP', fiType: 'MUTUAL_FUNDS', accType: 'FOLIO', linkRefNumber: 'LNK-CAMS-9012', maskedAccNumber: 'FOLIO-XXXX9012', ifscCode: null, branch: 'CAMS Central', openingBalancePaise: 0n, currentBalancePaise: 48500000n, metadataJson: { folioNumber: '9102837465' } },
+      { id: 'acc_aarav_eq', customerId: 'cust_aarav', fipId: 'CDSL-FIP', fiType: 'EQUITIES', accType: 'DEMAT', linkRefNumber: 'LNK-CDSL-4821', maskedAccNumber: '12081600XXXX4821', ifscCode: null, branch: 'CDSL Central', openingBalancePaise: 0n, currentBalancePaise: 32500000n, metadataJson: { dpId: '12081600', clientId: '00984821' } },
+      { id: 'acc_aarav_nps', customerId: 'cust_aarav', fipId: 'CAMS-NPS-FIP', fiType: 'NPS', accType: 'TIER_I', linkRefNumber: 'LNK-NPS-4821', maskedAccNumber: 'PRAN-XXXX4821', ifscCode: null, branch: 'CAMS CRA', openingBalancePaise: 0n, currentBalancePaise: 24500000n, metadataJson: { pran: '110099884821', tier1Status: 'ACTIVE', tier2Status: 'INACTIVE', equityAssetValue: '147000.00', corporateDebtValue: '61250.00', govtSecuritiesValue: '36750.00' } },
+
+      // 2. Priya
+      { id: 'acc_priya_axis', customerId: 'cust_priya', fipId: 'AXIS-FIP', fiType: 'DEPOSIT', accType: 'CURRENT', linkRefNumber: 'LNK-AXIS-7710', maskedAccNumber: 'XXXXXX7710', ifscCode: 'UTIB0000001', branch: 'MG Road, Kochi', openingBalancePaise: 21000000n, currentBalancePaise: priyaAxis.closingBalancePaise, metadataJson: { micrCode: '682211002', currency: 'INR' } },
+      { id: 'acc_priya_sbi', customerId: 'cust_priya', fipId: 'SBI-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: 'LNK-SBI-1104', maskedAccNumber: 'XXXXXX1104', ifscCode: 'SBIN0000001', branch: 'Panampilly Nagar, Kochi', openingBalancePaise: 8200000n, currentBalancePaise: priyaSbi.closingBalancePaise, metadataJson: { micrCode: '682002001', currency: 'INR' } },
+      { id: 'acc_priya_gst', customerId: 'cust_priya', fipId: 'GSTN-FIP', fiType: 'GST', accType: 'REGULAR', linkRefNumber: 'LNK-GSTN-7710', maskedAccNumber: '32ABCPN5678K1Z5', ifscCode: null, branch: 'GSTN Kerala', openingBalancePaise: 0n, currentBalancePaise: 0n, metadataJson: { gstin: '32ABCPN5678K1Z5', legalName: 'NAIR CREATIVE STUDIO OPC PVT LTD', tradeName: 'Nair Studio', stateCode: '32', registrationDate: '2021-04-01', filingFrequency: 'MONTHLY' } },
+
+      // 3. Rohan
+      { id: 'acc_rohan_kotak', customerId: 'cust_rohan', fipId: 'KOTAK-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: 'LNK-KOTAK-3390', maskedAccNumber: 'XXXXXX3390', ifscCode: 'KKBK0000001', branch: 'Kothrud, Pune', openingBalancePaise: 3200000n, currentBalancePaise: rohanKotak.closingBalancePaise, metadataJson: { micrCode: '411485002', currency: 'INR' } },
+      { id: 'acc_rohan_yes', customerId: 'cust_rohan', fipId: 'YES-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: 'LNK-YES-5512', maskedAccNumber: 'XXXXXX5512', ifscCode: 'YESB0000001', branch: 'Shivajinagar, Pune', openingBalancePaise: 1200000n, currentBalancePaise: rohanYes.closingBalancePaise, metadataJson: { micrCode: '411532001', currency: 'INR' } },
+
+      // 4. Meera
+      { id: 'acc_meera_sbi', customerId: 'cust_meera', fipId: 'SBI-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: 'LNK-SBI-0001', maskedAccNumber: 'XXXXXX0001', ifscCode: 'SBIN0000001', branch: 'Malviya Nagar, Jaipur', openingBalancePaise: 50000n, currentBalancePaise: 50000n, metadataJson: { micrCode: '302002011', currency: 'INR' } },
+
+      // 5. Vikram
+      { id: 'acc_vikram_sbi', customerId: 'cust_vikram', fipId: 'SBI-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: 'LNK-SBI-4004', maskedAccNumber: 'XXXXXX4004', ifscCode: 'SBIN0000001', branch: 'Gomti Nagar, Lucknow', openingBalancePaise: 850000n, currentBalancePaise: vikramSbi.closingBalancePaise, metadataJson: { micrCode: '226002008', currency: 'INR' } },
+      { id: 'acc_vikram_rd', customerId: 'cust_vikram', fipId: 'SBI-FIP', fiType: 'RECURRING_DEPOSIT', accType: 'RD', linkRefNumber: 'LNK-SBI-RD04', maskedAccNumber: 'RD-XXXX4099', ifscCode: 'SBIN0000001', branch: 'Gomti Nagar, Lucknow', openingBalancePaise: 0n, currentBalancePaise: 2485000n, metadataJson: { monthlyInstallment: '2000.00', interestRate: '6.80', maturityDate: '2027-04-01', maturityValue: '51400.00', missedInstallments: 0 } },
+
+      // 6. Ananya (HNI)
+      { id: 'acc_ananya_hdfc', customerId: 'cust_ananya', fipId: 'HDFC-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: 'LNK-HDFC-5505', maskedAccNumber: 'XXXXXX5505', ifscCode: 'HDFC0000001', branch: 'Worli, Mumbai', openingBalancePaise: 85000000n, currentBalancePaise: ananyaHdfc.closingBalancePaise, metadataJson: { micrCode: '400240015', currency: 'INR' } },
+      { id: 'acc_ananya_fd', customerId: 'cust_ananya', fipId: 'HDFC-FIP', fiType: 'TERM_DEPOSIT', accType: 'FIXED_DEPOSIT', linkRefNumber: 'LNK-HDFC-FD05', maskedAccNumber: 'XXXXXX5599', ifscCode: 'HDFC0000001', branch: 'Worli, Mumbai', openingBalancePaise: 250000000n, currentBalancePaise: 268125000n, metadataJson: { interestRate: '7.50', tenureMonths: 36, maturityDate: '2028-08-29' } },
+      { id: 'acc_ananya_eq', customerId: 'cust_ananya', fipId: 'CDSL-FIP', fiType: 'EQUITIES', accType: 'DEMAT', linkRefNumber: 'LNK-CDSL-5505', maskedAccNumber: '12081600XXXX5505', ifscCode: null, branch: 'CDSL Central', openingBalancePaise: 0n, currentBalancePaise: 185000000n, metadataJson: { dpId: '12081600', clientId: '00985505' } },
+      { id: 'acc_ananya_mf', customerId: 'cust_ananya', fipId: 'CAMS-MF-FIP', fiType: 'MUTUAL_FUNDS', accType: 'FOLIO', linkRefNumber: 'LNK-CAMS-5505', maskedAccNumber: 'FOLIO-XXXX5505', ifscCode: null, branch: 'CAMS Central', openingBalancePaise: 0n, currentBalancePaise: 92000000n, metadataJson: { folioNumber: '5505837465' } },
+      { id: 'acc_ananya_nps', customerId: 'cust_ananya', fipId: 'CAMS-NPS-FIP', fiType: 'NPS', accType: 'TIER_I', linkRefNumber: 'LNK-NPS-5505', maskedAccNumber: 'PRAN-XXXX5505', ifscCode: null, branch: 'CAMS CRA', openingBalancePaise: 0n, currentBalancePaise: 68000000n, metadataJson: { pran: '110099885505', tier1Status: 'ACTIVE', tier2Status: 'ACTIVE', equityAssetValue: '408000.00', corporateDebtValue: '170000.00', govtSecuritiesValue: '102000.00' } },
+      { id: 'acc_ananya_ins', customerId: 'cust_ananya', fipId: 'HDFC-LIFE-FIP', fiType: 'INSURANCE_POLICIES', accType: 'INSURANCE', linkRefNumber: 'LNK-INS-5505', maskedAccNumber: 'POL-XXXX5505', ifscCode: null, branch: 'HDFC Life Mumbai', openingBalancePaise: 0n, currentBalancePaise: 0n, metadataJson: {} },
+
+      // 7. Karan (Mule)
+      { id: 'acc_karan_yes', customerId: 'cust_karan', fipId: 'YES-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: 'LNK-YES-6606', maskedAccNumber: 'XXXXXX6606', ifscCode: 'YESB0000001', branch: 'Sector 18, Noida', openingBalancePaise: 450000n, currentBalancePaise: karanYes.closingBalancePaise, metadataJson: { micrCode: '110532005', currency: 'INR' } },
+
+      // 8. Suresh (Retiree)
+      { id: 'acc_suresh_sbi', customerId: 'cust_suresh', fipId: 'SBI-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: 'LNK-SBI-7707', maskedAccNumber: 'XXXXXX7707', ifscCode: 'SBIN0000001', branch: 'Shivaji Nagar, Nagpur', openingBalancePaise: 32000000n, currentBalancePaise: sureshSbi.closingBalancePaise, metadataJson: { micrCode: '440002003', currency: 'INR' } },
+      { id: 'acc_suresh_fd', customerId: 'cust_suresh', fipId: 'SBI-FIP', fiType: 'TERM_DEPOSIT', accType: 'FIXED_DEPOSIT', linkRefNumber: 'LNK-SBI-FD07', maskedAccNumber: 'XXXXXX7799', ifscCode: 'SBIN0000001', branch: 'Shivaji Nagar, Nagpur', openingBalancePaise: 150000000n, currentBalancePaise: 162000000n, metadataJson: { interestRate: '8.00', tenureMonths: 60, seniorCitizen: true, maturityDate: '2029-12-03' } },
+      { id: 'acc_suresh_ins', customerId: 'cust_suresh', fipId: 'HDFC-LIFE-FIP', fiType: 'INSURANCE_POLICIES', accType: 'INSURANCE', linkRefNumber: 'LNK-INS-7707', maskedAccNumber: 'POL-XXXX7707', ifscCode: null, branch: 'HDFC Ergo Nagpur', openingBalancePaise: 0n, currentBalancePaise: 0n, metadataJson: {} },
     ]);
 
     const allTxns = [
@@ -441,43 +308,123 @@ export async function seedDatabase(db: AppDatabase, port = Number(process.env.PO
       ...priyaSbi.rows,
       ...rohanKotak.rows,
       ...rohanYes.rows,
+      ...vikramSbi.rows,
+      ...ananyaHdfc.rows,
+      ...karanYes.rows,
+      ...sureshSbi.rows,
     ];
-    await db.insert(mockTransactions).values(allTxns);
+    // Insert in batches of 150
+    for (let i = 0; i < allTxns.length; i += 150) {
+      await db.insert(mockTransactions).values(allTxns.slice(i, i + 150));
+    }
 
-    // MF Holdings for Aarav
+    // MF Holdings (Aarav + Ananya)
+    const todayStr = anchor.toISOString().slice(0, 10);
     await db.insert(mockMfHoldings).values([
-      {
-        id: 'mf_aarav_nifty50',
-        accountId: 'acc_aarav_mf',
-        amc: 'UTI Mutual Fund',
-        registrar: 'CAMS',
-        schemeCode: 'UTIN50DG',
-        isin: 'INF789F01XA0',
-        amfiCode: '120716',
-        schemeName: 'UTI Nifty 50 Index Fund - Direct Plan - Growth',
-        schemeCategory: 'EQUITY',
-        closingUnits: '1850.4250',
-        nav: '168.4200',
-        costValuePaise: 24000000n,
-        currentValuePaise: 31164858n,
-        navDate: new Date().toISOString().slice(0, 10),
-      },
-      {
-        id: 'mf_aarav_elss',
-        accountId: 'acc_aarav_mf',
-        amc: 'Mirae Asset Mutual Fund',
-        registrar: 'KFINTECH',
-        schemeCode: 'MAELSSDG',
-        isin: 'INF769K01DM9',
-        amfiCode: '135781',
-        schemeName: 'Mirae Asset ELSS Tax Saver Fund - Direct Plan - Growth',
-        schemeCategory: 'ELSS',
-        closingUnits: '3620.1100',
-        nav: '47.8850',
-        costValuePaise: 13500000n,
-        currentValuePaise: 17335142n,
-        navDate: new Date().toISOString().slice(0, 10),
-      },
+      { id: 'mf_aarav_nifty50', accountId: 'acc_aarav_mf', amc: 'UTI Mutual Fund', registrar: 'CAMS', schemeCode: 'UTIN50DG', isin: 'INF789F01XA0', amfiCode: '120716', schemeName: 'UTI Nifty 50 Index Fund - Direct Plan - Growth', schemeCategory: 'EQUITY', closingUnits: '1850.4250', nav: '168.4200', costValuePaise: 24000000n, currentValuePaise: 31164858n, navDate: todayStr },
+      { id: 'mf_aarav_elss', accountId: 'acc_aarav_mf', amc: 'Mirae Asset Mutual Fund', registrar: 'KFINTECH', schemeCode: 'MAELSSDG', isin: 'INF769K01DM9', amfiCode: '135781', schemeName: 'Mirae Asset ELSS Tax Saver Fund - Direct Plan - Growth', schemeCategory: 'ELSS', closingUnits: '3620.1100', nav: '47.8850', costValuePaise: 13500000n, currentValuePaise: 17335142n, navDate: todayStr },
+      { id: 'mf_ananya_ppfas', accountId: 'acc_ananya_mf', amc: 'PPFAS Mutual Fund', registrar: 'CAMS', schemeCode: 'PPFCF-DG', isin: 'INF879O01027', amfiCode: '122639', schemeName: 'Parag Parikh Flexi Cap Fund - Direct Plan - Growth', schemeCategory: 'EQUITY', closingUnits: '10500.0000', nav: '87.6190', costValuePaise: 64000000n, currentValuePaise: 92000000n, navDate: todayStr },
+    ]);
+
+    // Equities Holdings & Trades (Aarav + Ananya)
+    const blueChips = [
+      { symbol: 'RELIANCE', companyName: 'Reliance Industries Ltd', isin: 'INE002A01018', units: 120, avg: 245000n, ltp: 294000n },
+      { symbol: 'TCS', companyName: 'Tata Consultancy Services Ltd', isin: 'INE467B01029', units: 85, avg: 352000n, ltp: 412000n },
+      { symbol: 'HDFCBANK', companyName: 'HDFC Bank Ltd', isin: 'INE040A01034', units: 200, avg: 151000n, ltp: 172500n },
+      { symbol: 'INFY', companyName: 'Infosys Ltd', isin: 'INE009A01021', units: 150, avg: 142000n, ltp: 186000n },
+      { symbol: 'ICICIBANK', companyName: 'ICICI Bank Ltd', isin: 'INE090A01021', units: 220, avg: 98000n, ltp: 128000n },
+      { symbol: 'ITC', companyName: 'ITC Ltd', isin: 'INE154A01025', units: 400, avg: 38500n, ltp: 47200n },
+      { symbol: 'LT', companyName: 'Larsen & Toubro Ltd', isin: 'INE018A01030', units: 45, avg: 310000n, ltp: 365000n },
+      { symbol: 'BHARTIARTL', companyName: 'Bharti Airtel Ltd', isin: 'INE397D01024', units: 110, avg: 112000n, ltp: 158000n },
+    ];
+
+    await db.insert(mockEquityHoldings).values([
+      ...blueChips.slice(0, 3).map((s, idx) => ({
+        id: `eq_aarav_${idx}`,
+        accountId: 'acc_aarav_eq',
+        symbol: s.symbol,
+        companyName: s.companyName,
+        isin: s.isin,
+        exchange: 'NSE',
+        units: Math.floor(s.units / 4),
+        avgBuyPricePaise: s.avg,
+        ltpPaise: s.ltp,
+        currentValuePaise: BigInt(Math.floor(s.units / 4)) * s.ltp,
+      })),
+      ...blueChips.map((s, idx) => ({
+        id: `eq_ananya_${idx}`,
+        accountId: 'acc_ananya_eq',
+        symbol: s.symbol,
+        companyName: s.companyName,
+        isin: s.isin,
+        exchange: 'NSE',
+        units: s.units,
+        avgBuyPricePaise: s.avg,
+        ltpPaise: s.ltp,
+        currentValuePaise: BigInt(s.units) * s.ltp,
+      })),
+    ]);
+
+    await db.insert(mockEquityTxns).values([
+      { id: 'eqt_ananya_1', accountId: 'acc_ananya_eq', orderId: 'ORD-NSE-9001', symbol: 'RELIANCE', isin: 'INE002A01018', exchange: 'NSE', txnType: 'BUY', units: 120, pricePaise: 245000n, brokeragePaise: 2000n, sttPaise: 29400n, txnTimestamp: dateAtMonthDay(anchor, 8, 12, 11, 15) },
+      { id: 'eqt_ananya_2', accountId: 'acc_ananya_eq', orderId: 'ORD-NSE-9002', symbol: 'TCS', isin: 'INE467B01029', exchange: 'NSE', txnType: 'SELL', units: 20, pricePaise: 405000n, brokeragePaise: 2000n, sttPaise: 8100n, txnTimestamp: dateAtMonthDay(anchor, 3, 19, 14, 30) },
+      { id: 'eqt_ananya_3', accountId: 'acc_ananya_eq', orderId: 'DIV-NSE-9003', symbol: 'ITC', isin: 'INE154A01025', exchange: 'NSE', txnType: 'DIVIDEND', units: 400, pricePaise: 750n, brokeragePaise: 0n, sttPaise: 0n, txnTimestamp: dateAtMonthDay(anchor, 2, 5, 10, 0) },
+      { id: 'eqt_aarav_1', accountId: 'acc_aarav_eq', orderId: 'ORD-NSE-4821', symbol: 'HDFCBANK', isin: 'INE040A01034', exchange: 'NSE', txnType: 'BUY', units: 50, pricePaise: 151000n, brokeragePaise: 2000n, sttPaise: 7550n, txnTimestamp: dateAtMonthDay(anchor, 5, 14, 10, 45) },
+    ]);
+
+    // 12 Months GST Returns (Priya Nair)
+    const gstRows = [];
+    for (let m = 11; m >= 0; m--) {
+      const d = dateAtMonthDay(anchor, m, 11, 12, 0);
+      const period = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+      const taxable = BigInt((95 + (m % 5) * 15) * 100000);
+      const igst = (taxable * 18n) / 100n;
+      const late = m === 4;
+      const g1Filing = dateAtMonthDay(anchor, m, late ? 15 : 10, 16, 0).toISOString().slice(0, 10);
+      const g1Due = dateAtMonthDay(anchor, m, 11, 23, 59).toISOString().slice(0, 10);
+      const g3Filing = dateAtMonthDay(anchor, m, late ? 24 : 19, 17, 0).toISOString().slice(0, 10);
+      const g3Due = dateAtMonthDay(anchor, m, 20, 23, 59).toISOString().slice(0, 10);
+
+      gstRows.push(
+        {
+          id: `gst1_${m}`,
+          accountId: 'acc_priya_gst',
+          returnType: 'GSTR1',
+          returnPeriod: period,
+          filingDate: g1Filing,
+          dueDate: g1Due,
+          filedOnTime: !late,
+          taxableValuePaise: taxable,
+          igstPaise: igst,
+          cgstPaise: 0n,
+          sgstPaise: 0n,
+          itcClaimedPaise: 0n,
+          payloadJson: { b2bInvoices: 4 + (m % 3), buyerGstins: ['29ABCDE1234F1Z5', '27AAACR5055K1Z7'] },
+        },
+        {
+          id: `gst3b_${m}`,
+          accountId: 'acc_priya_gst',
+          returnType: 'GSTR3B',
+          returnPeriod: period,
+          filingDate: g3Filing,
+          dueDate: g3Due,
+          filedOnTime: !late,
+          taxableValuePaise: taxable,
+          igstPaise: igst,
+          cgstPaise: 0n,
+          sgstPaise: 0n,
+          itcClaimedPaise: 261000n,
+          payloadJson: { cashLedgerPaidPaise: Number(igst - 261000n) },
+        },
+      );
+    }
+    await db.insert(mockGstReturns).values(gstRows);
+
+    // Insurance Policies (Ananya + Suresh)
+    await db.insert(mockInsurancePolicies).values([
+      { id: 'ins_ananya_life', accountId: 'acc_ananya_ins', policyNumber: 'HDFCLIFE-TERM-55051', insurerName: 'HDFC Life Insurance', policyType: 'TERM_LIFE', sumAssuredPaise: 500000000n, annualPremiumPaise: 4200000n, renewalDate: '2027-08-29', nomineeName: 'Rohan Singhania', taxSection: '80C' },
+      { id: 'ins_ananya_health', accountId: 'acc_ananya_ins', policyNumber: 'HDFCERGO-MED-55052', insurerName: 'HDFC ERGO Health', policyType: 'HEALTH', sumAssuredPaise: 250000000n, annualPremiumPaise: 3450000n, renewalDate: '2027-03-15', nomineeName: 'Rohan Singhania', taxSection: '80D' },
+      { id: 'ins_suresh_health', accountId: 'acc_suresh_ins', policyNumber: 'HDFCERGO-SNR-77071', insurerName: 'HDFC ERGO Senior Care', policyType: 'HEALTH', sumAssuredPaise: 100000000n, annualPremiumPaise: 4850000n, renewalDate: '2027-01-10', nomineeName: 'Meena Kulkarni', taxSection: '80D' },
     ]);
   }
 
@@ -532,6 +479,11 @@ export async function seedDatabase(db: AppDatabase, port = Number(process.env.PO
 export async function resetAllAndReseed(conn: DbConnection, port?: number): Promise<void> {
   await conn.execRawSql(`
     TRUNCATE TABLE
+      upi_refunds,
+      upi_collects,
+      digilocker_requests,
+      reverse_penny_drops,
+      api_request_logs,
       webhook_sink_messages,
       webhook_deliveries,
       bbps_bills,
@@ -542,6 +494,10 @@ export async function resetAllAndReseed(conn: DbConnection, port?: number): Prom
       upi_qrs,
       fi_sessions,
       consents,
+      mock_insurance_policies,
+      mock_gst_returns,
+      mock_equity_txns,
+      mock_equity_holdings,
       mock_mf_holdings,
       mock_transactions,
       mock_accounts,

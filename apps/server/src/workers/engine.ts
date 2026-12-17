@@ -2,6 +2,7 @@ import { and, eq, inArray, lte } from 'drizzle-orm';
 import type { DbConnection } from '../db/client.js';
 import { webhookDeliveries, workspaces } from '../db/schema.js';
 import { computeWebhookSignature } from '../crypto/webhook-hmac.js';
+import { observabilityHub } from '../modules/observability/hub.js';
 
 const RETRY_DELAYS_MS = [1000, 5000, 15000];
 const MAX_RESPONSE_BODY_BYTES = 4096;
@@ -20,7 +21,7 @@ export function startBackgroundWorker(
 ): WorkerHandle {
   let stopped = false;
   let timer: NodeJS.Timeout | null = null;
-  let running = false;
+  let currentTick: Promise<void> | null = null;
 
   async function processWebhooks() {
     const { db } = conn;
@@ -101,6 +102,13 @@ export function startBackgroundWorker(
             updatedAt: new Date(),
           })
           .where(eq(webhookDeliveries.id, delivery.id));
+        observabilityHub.emitEvent('webhook.delivery', {
+          id: delivery.id,
+          eventType: delivery.eventType,
+          status: 'DELIVERED',
+          httpStatus,
+          latencyMs,
+        });
       } else if (nextAttempt >= delivery.maxAttempts) {
         await db
           .update(webhookDeliveries)
@@ -131,9 +139,7 @@ export function startBackgroundWorker(
     }
   }
 
-  async function tickNow() {
-    if (running) return;
-    running = true;
+  async function runTick() {
     try {
       await processWebhooks();
       for (const hook of extraHooks) {
@@ -142,8 +148,16 @@ export function startBackgroundWorker(
     } catch {
       // keep worker alive
     } finally {
-      running = false;
+      currentTick = null;
     }
+  }
+
+  async function tickNow() {
+    if (currentTick) {
+      await currentTick;
+    }
+    currentTick = runTick();
+    await currentTick;
   }
 
   function scheduleNext() {

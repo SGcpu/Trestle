@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle as drizzlePglite, type PgliteDatabase } from 'drizzle-orm/pglite';
 import { drizzle as drizzlePg, type NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -38,8 +39,26 @@ export async function createDbConnection(databaseUrl?: string): Promise<DbConnec
     client = new PGlite();
   } else {
     const rawPath = url.startsWith('pglite://') ? url.slice('pglite://'.length) : url;
-    const resolvedPath = path.resolve(rawPath);
-    fs.mkdirSync(path.dirname(resolvedPath), { recursive: true });
+    const __dirname = path.dirname(fileURLToPath(import.meta.url));
+    const repoRoot = path.resolve(__dirname, '../../../..');
+    const resolvedPath =
+      rawPath.startsWith('./') || rawPath.startsWith('.\\')
+        ? path.resolve(repoRoot, rawPath)
+        : path.resolve(rawPath);
+    fs.mkdirSync(resolvedPath, { recursive: true });
+
+    // Remove stale PGlite lockfiles left behind by abrupt Ctrl+C / SIGKILL
+    for (const lockFile of ['postmaster.pid', '.s.PGSQL.5432.lock.out']) {
+      const lockPath = path.join(resolvedPath, lockFile);
+      if (fs.existsSync(lockPath)) {
+        try {
+          fs.unlinkSync(lockPath);
+        } catch {
+          // ignore
+        }
+      }
+    }
+
     client = new PGlite(resolvedPath);
   }
 

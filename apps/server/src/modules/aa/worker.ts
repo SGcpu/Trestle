@@ -8,6 +8,10 @@ import {
   fipInstitutions,
   mockAccounts,
   mockCustomers,
+  mockEquityHoldings,
+  mockEquityTxns,
+  mockGstReturns,
+  mockInsurancePolicies,
   mockMfHoldings,
   mockTransactions,
   workspaces,
@@ -112,6 +116,15 @@ export async function processFiSessions(conn: DbConnection): Promise<void> {
           )
           .orderBy(asc(mockTransactions.txnTimestamp));
 
+        const windowOpeningPaise =
+          txns.length > 0
+            ? txns[0].type === 'CREDIT'
+              ? txns[0].balanceAfterPaise - txns[0].amountPaise
+              : txns[0].balanceAfterPaise + txns[0].amountPaise
+            : acc.openingBalancePaise;
+        const windowClosingPaise =
+          txns.length > 0 ? txns[txns.length - 1].balanceAfterPaise : acc.currentBalancePaise;
+
         fiBundles.push({
           fipId: acc.fipId,
           fiType: 'DEPOSIT',
@@ -119,8 +132,8 @@ export async function processFiSessions(conn: DbConnection): Promise<void> {
           linkRefNumber: acc.linkRefNumber,
           Profile: { Holders: { Holder: [holder] } },
           Summary: {
-            currentBalance: paiseToInrString(acc.currentBalancePaise),
-            openingBalance: paiseToInrString(acc.openingBalancePaise),
+            currentBalance: paiseToInrString(windowClosingPaise),
+            openingBalance: paiseToInrString(windowOpeningPaise),
             currency: 'INR',
             branch: acc.branch,
             ifscCode: acc.ifscCode,
@@ -195,6 +208,157 @@ export async function processFiSessions(conn: DbConnection): Promise<void> {
                 navDate: h.navDate,
               })),
             },
+          },
+        });
+      } else if (acc.fiType === 'EQUITIES') {
+        const eqHoldings = await db
+          .select()
+          .from(mockEquityHoldings)
+          .where(eq(mockEquityHoldings.accountId, acc.id));
+        const eqTxns = await db
+          .select()
+          .from(mockEquityTxns)
+          .where(eq(mockEquityTxns.accountId, acc.id))
+          .orderBy(asc(mockEquityTxns.txnTimestamp));
+
+        const totalCurrent = eqHoldings.reduce((s, h) => s + h.currentValuePaise, 0n);
+        fiBundles.push({
+          fipId: acc.fipId,
+          fiType: 'EQUITIES',
+          maskedAccNumber: acc.maskedAccNumber,
+          linkRefNumber: acc.linkRefNumber,
+          Profile: { Holders: { Holder: [holder] } },
+          Summary: {
+            currentValue: paiseToInrString(totalCurrent),
+            currency: 'INR',
+            ...acc.metadataJson,
+            Investment: {
+              Holdings: {
+                Holding: eqHoldings.map((h) => ({
+                  symbol: h.symbol,
+                  companyName: h.companyName,
+                  isin: h.isin,
+                  exchange: h.exchange,
+                  units: h.units,
+                  avgBuyPrice: paiseToInrString(h.avgBuyPricePaise),
+                  lastTradedPrice: paiseToInrString(h.ltpPaise),
+                  currentValue: paiseToInrString(h.currentValuePaise),
+                })),
+              },
+            },
+          },
+          Transactions: {
+            Transaction: eqTxns.map((t) => ({
+              orderId: t.orderId,
+              symbol: t.symbol,
+              isin: t.isin,
+              exchange: t.exchange,
+              type: t.txnType,
+              units: t.units,
+              rate: paiseToInrString(t.pricePaise),
+              brokerage: paiseToInrString(t.brokeragePaise),
+              stt: paiseToInrString(t.sttPaise),
+              txnTimestamp: t.txnTimestamp.toISOString(),
+            })),
+          },
+        });
+      } else if (acc.fiType === 'GST') {
+        const returns = await db
+          .select()
+          .from(mockGstReturns)
+          .where(eq(mockGstReturns.accountId, acc.id));
+
+        const gstr1 = returns.filter((r) => r.returnType === 'GSTR1');
+        const gstr3b = returns.filter((r) => r.returnType === 'GSTR3B');
+        const totalTurnover = gstr3b.reduce((s, r) => s + r.taxableValuePaise, 0n);
+        const totalTax = gstr3b.reduce((s, r) => s + r.igstPaise + r.cgstPaise + r.sgstPaise, 0n);
+        const totalItc = gstr3b.reduce((s, r) => s + r.itcClaimedPaise, 0n);
+        const onTimeCount = returns.filter((r) => r.filedOnTime).length;
+
+        fiBundles.push({
+          fipId: acc.fipId,
+          fiType: 'GST',
+          maskedAccNumber: acc.maskedAccNumber,
+          linkRefNumber: acc.linkRefNumber,
+          Profile: { ...acc.metadataJson, Holders: { Holder: [holder] } },
+          Summary: {
+            annualTaxableTurnover: paiseToInrString(totalTurnover),
+            totalTaxPaid: paiseToInrString(totalTax),
+            totalItcClaimed: paiseToInrString(totalItc),
+            onTimeFilingPct: returns.length > 0 ? Math.round((onTimeCount / returns.length) * 100) : 100,
+          },
+          Transactions: {
+            GSTR1: gstr1.map((r) => ({
+              returnPeriod: r.returnPeriod,
+              filingDate: r.filingDate,
+              dueDate: r.dueDate,
+              filedOnTime: r.filedOnTime,
+              taxableValue: paiseToInrString(r.taxableValuePaise),
+              igst: paiseToInrString(r.igstPaise),
+              ...r.payloadJson,
+            })),
+            GSTR3B: gstr3b.map((r) => ({
+              returnPeriod: r.returnPeriod,
+              filingDate: r.filingDate,
+              dueDate: r.dueDate,
+              filedOnTime: r.filedOnTime,
+              taxableValue: paiseToInrString(r.taxableValuePaise),
+              igst: paiseToInrString(r.igstPaise),
+              itcClaimed: paiseToInrString(r.itcClaimedPaise),
+              ...r.payloadJson,
+            })),
+          },
+        });
+      } else if (acc.fiType === 'NPS') {
+        fiBundles.push({
+          fipId: acc.fipId,
+          fiType: 'NPS',
+          maskedAccNumber: acc.maskedAccNumber,
+          linkRefNumber: acc.linkRefNumber,
+          Profile: { Holders: { Holder: [holder] }, pran: (acc.metadataJson as { pran?: string }).pran },
+          Summary: {
+            currentValue: paiseToInrString(acc.currentBalancePaise),
+            currency: 'INR',
+            ...acc.metadataJson,
+          },
+        });
+      } else if (acc.fiType === 'RECURRING_DEPOSIT') {
+        fiBundles.push({
+          fipId: acc.fipId,
+          fiType: 'RECURRING_DEPOSIT',
+          maskedAccNumber: acc.maskedAccNumber,
+          linkRefNumber: acc.linkRefNumber,
+          Profile: { Holders: { Holder: [holder] } },
+          Summary: {
+            currentValue: paiseToInrString(acc.currentBalancePaise),
+            currency: 'INR',
+            ...acc.metadataJson,
+          },
+        });
+      } else if (acc.fiType === 'INSURANCE_POLICIES') {
+        const policies = await db
+          .select()
+          .from(mockInsurancePolicies)
+          .where(eq(mockInsurancePolicies.accountId, acc.id));
+
+        fiBundles.push({
+          fipId: acc.fipId,
+          fiType: 'INSURANCE_POLICIES',
+          maskedAccNumber: acc.maskedAccNumber,
+          linkRefNumber: acc.linkRefNumber,
+          Profile: { Holders: { Holder: [holder] } },
+          Summary: {
+            policyCount: policies.length,
+            Policies: policies.map((p) => ({
+              policyNumber: p.policyNumber,
+              insurerName: p.insurerName,
+              policyType: p.policyType,
+              sumAssured: paiseToInrString(p.sumAssuredPaise),
+              annualPremium: paiseToInrString(p.annualPremiumPaise),
+              renewalDate: p.renewalDate,
+              nomineeName: p.nomineeName,
+              taxSection: p.taxSection,
+            })),
           },
         });
       }

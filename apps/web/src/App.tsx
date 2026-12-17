@@ -1,5 +1,8 @@
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { WorkbenchProvider } from './context/WorkbenchContext';
 import { ConsoleLayout } from './components/ConsoleLayout';
+import { MissionControlPage } from './pages/console/MissionControlPage';
+import { ApiExplorerPage } from './pages/console/ApiExplorerPage';
 import { OverviewPage } from './pages/console/OverviewPage';
 import { PersonasPage } from './pages/console/PersonasPage';
 import { CryptoPlaygroundPage } from './pages/console/CryptoPlaygroundPage';
@@ -9,26 +12,37 @@ import { ConsentFlow } from './pages/hosted/ConsentFlow';
 import { MockPayCheckout, MockPayScanner } from './pages/hosted/MockPay';
 import { MandateFlow } from './pages/hosted/MandateFlow';
 import { ESignFlow } from './pages/hosted/ESignFlow';
+import { RpdFlow } from './pages/hosted/RpdFlow';
+import { DigiLockerFlow } from './pages/hosted/DigiLockerFlow';
 
 export function App() {
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route element={<ConsoleLayout />}>
-          <Route path="/" element={<OverviewPage />} />
-          <Route path="/personas" element={<PersonasPage />} />
-          <Route path="/simulators" element={<SimulatorsPage />} />
-          <Route path="/crypto" element={<CryptoPlaygroundPage />} />
-          <Route path="/webhooks" element={<WebhooksPage />} />
-          <Route path="/sim/upi/scanner" element={<MockPayScanner />} />
-        </Route>
+    <WorkbenchProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route element={<ConsoleLayout />}>
+            <Route path="/" element={<MissionControlPage />} />
+            <Route path="/api-explorer" element={<ApiExplorerPage />} />
+            <Route path="/aa" element={<SimulatorsPage defaultTab="AA" />} />
+            <Route path="/upi" element={<SimulatorsPage defaultTab="UPI" />} />
+            <Route path="/kyc" element={<SimulatorsPage defaultTab="KYC" />} />
+            <Route path="/bbps" element={<SimulatorsPage defaultTab="BBPS" />} />
+            <Route path="/personas" element={<PersonasPage />} />
+            <Route path="/settings" element={<OverviewPage />} />
+            <Route path="/crypto" element={<CryptoPlaygroundPage />} />
+            <Route path="/webhooks" element={<WebhooksPage />} />
+            <Route path="/sim/upi/scanner" element={<MockPayScanner />} />
+          </Route>
 
-        {/* Hosted Interactive Flows (Standalone Mobile/Modal UIs) */}
-        <Route path="/consent/:id" element={<ConsentFlow />} />
-        <Route path="/sim/upi/pay/:id" element={<MockPayCheckout />} />
-        <Route path="/sim/upi/mandate/:id" element={<MandateFlow />} />
-        <Route path="/sim/esign/:id" element={<ESignFlow />} />
-      </Routes>
-    </BrowserRouter>
+          {/* Hosted Interactive Flows (Standalone Mobile/Modal UIs) */}
+          <Route path="/consent/:id" element={<ConsentFlow />} />
+          <Route path="/sim/upi/pay/:id" element={<MockPayCheckout />} />
+          <Route path="/sim/upi/rpd/:id" element={<RpdFlow />} />
+          <Route path="/sim/upi/mandate/:id" element={<MandateFlow />} />
+          <Route path="/sim/digilocker/:id" element={<DigiLockerFlow />} />
+          <Route path="/sim/esign/:id" element={<ESignFlow />} />
+        </Routes>
+      </BrowserRouter>
+    </WorkbenchProvider>
   );
 }

@@ -8,6 +8,10 @@ import {
   mockAccounts,
   mockTransactions,
   mockMfHoldings,
+  mockEquityHoldings,
+  mockEquityTxns,
+  mockGstReturns,
+  mockInsurancePolicies,
 } from '../../db/schema.js';
 
 export async function listPersonasWithAccounts(db: AppDatabase, workspaceId: string) {
@@ -34,6 +38,26 @@ export async function listPersonasWithAccounts(db: AppDatabase, workspaceId: str
       const holdings =
         acc.fiType === 'MUTUAL_FUNDS'
           ? await db.select().from(mockMfHoldings).where(eq(mockMfHoldings.accountId, acc.id))
+          : [];
+
+      const equityHoldings =
+        acc.fiType === 'EQUITIES'
+          ? await db.select().from(mockEquityHoldings).where(eq(mockEquityHoldings.accountId, acc.id))
+          : [];
+
+      const equityTxns =
+        acc.fiType === 'EQUITIES'
+          ? await db.select().from(mockEquityTxns).where(eq(mockEquityTxns.accountId, acc.id))
+          : [];
+
+      const gstReturns =
+        acc.fiType === 'GST'
+          ? await db.select().from(mockGstReturns).where(eq(mockGstReturns.accountId, acc.id))
+          : [];
+
+      const insurancePolicies =
+        acc.fiType === 'INSURANCE_POLICIES'
+          ? await db.select().from(mockInsurancePolicies).where(eq(mockInsurancePolicies.accountId, acc.id))
           : [];
 
       enrichedAccounts.push({
@@ -71,6 +95,47 @@ export async function listPersonasWithAccounts(db: AppDatabase, workspaceId: str
           nav: h.nav,
           costValue: paiseToInrString(h.costValuePaise),
           currentValue: paiseToInrString(h.currentValuePaise),
+        })),
+        equityHoldings: equityHoldings.map((e) => ({
+          id: e.id,
+          symbol: e.symbol,
+          companyName: e.companyName,
+          isin: e.isin,
+          exchange: e.exchange,
+          units: e.units,
+          avgBuyPrice: paiseToInrString(e.avgBuyPricePaise),
+          ltp: paiseToInrString(e.ltpPaise),
+          currentValue: paiseToInrString(e.currentValuePaise),
+        })),
+        equityTxns: equityTxns.map((t) => ({
+          id: t.id,
+          orderId: t.orderId,
+          symbol: t.symbol,
+          txnType: t.txnType,
+          units: t.units,
+          price: paiseToInrString(t.pricePaise),
+          txnTimestamp: t.txnTimestamp.toISOString(),
+        })),
+        gstReturns: gstReturns.map((g) => ({
+          id: g.id,
+          returnType: g.returnType,
+          returnPeriod: g.returnPeriod,
+          filingDate: g.filingDate,
+          dueDate: g.dueDate,
+          filedOnTime: g.filedOnTime,
+          taxableValue: paiseToInrString(g.taxableValuePaise),
+          igst: paiseToInrString(g.igstPaise),
+          itcClaimed: paiseToInrString(g.itcClaimedPaise),
+        })),
+        insurancePolicies: insurancePolicies.map((p) => ({
+          id: p.id,
+          policyNumber: p.policyNumber,
+          insurerName: p.insurerName,
+          policyType: p.policyType,
+          sumAssured: paiseToInrString(p.sumAssuredPaise),
+          annualPremium: paiseToInrString(p.annualPremiumPaise),
+          renewalDate: p.renewalDate,
+          taxSection: p.taxSection,
         })),
       });
     }

@@ -6,6 +6,7 @@ import type { DbConnection } from '../../db/client.js';
 import { workspaces, webhookDeliveries, webhookSinkMessages } from '../../db/schema.js';
 import { authenticateRequest } from '../../middleware/auth.js';
 import { verifyWebhookSignature } from '../../crypto/webhook-hmac.js';
+import { observabilityHub } from '../observability/hub.js';
 import { enqueueWebhook } from './service.js';
 
 export function registerWebhookRoutes(app: FastifyInstance, conn: DbConnection): void {
@@ -114,6 +115,14 @@ export function registerWebhookRoutes(app: FastifyInstance, conn: DbConnection):
         eventType,
         headersJson: flatHeaders,
         bodyText: rawText,
+        signatureValid,
+      });
+
+      observabilityHub.emitEvent('webhook.sink', {
+        id,
+        workspaceId: ws.id,
+        eventId,
+        eventType,
         signatureValid,
       });
 

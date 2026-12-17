@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Copy, Check, KeyRound, Sliders, RefreshCw, ExternalLink } from 'lucide-react';
 import { apiFetch } from '../../api';
+import { useWorkbench } from '../../context/WorkbenchContext';
 
 interface Workspace {
   id: string;
@@ -18,6 +19,7 @@ interface Workspace {
 }
 
 export function OverviewPage() {
+  const { refreshStatus } = useWorkbench();
   const [ws, setWs] = useState<Workspace | null>(null);
   const [rotatedSecret, setRotatedSecret] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -72,6 +74,7 @@ export function OverviewPage() {
       });
       setWs(res.workspace);
       setStatusMsg('Simulation settings saved.');
+      await refreshStatus();
     } catch (err) {
       setStatusMsg(`Error: ${(err as Error).message}`);
     } finally {
