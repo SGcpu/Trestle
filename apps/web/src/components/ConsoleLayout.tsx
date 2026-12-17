@@ -101,26 +101,35 @@ export function ConsoleLayout() {
   async function handleCreateProject(e: React.FormEvent) {
     e.preventDefault();
     if (!newProjName.trim()) return;
-    const res = await apiFetch<{ project: { id: string } }>('/api/v2/projects', {
-      method: 'POST',
-      body: JSON.stringify({ name: newProjName.trim() }),
-    });
-    setNewProjName('');
-    setNewProjModal(false);
-    setProjMenuOpen(false);
-    await refreshProjects();
-    switchProject(res.project.id);
+    try {
+      const res = await apiFetch<{ project: { id: string } }>('/api/v2/projects', {
+        method: 'POST',
+        body: JSON.stringify({ name: newProjName.trim() }),
+      });
+      setNewProjName('');
+      setNewProjModal(false);
+      setProjMenuOpen(false);
+      await refreshProjects();
+      switchProject(res.project.id);
+    } catch (err) {
+      alert((err as Error).message);
+    }
   }
 
   async function handleRenameProject() {
     const nextName = prompt('New project name:', workspace?.name || '');
     if (!nextName?.trim()) return;
-    await apiFetch(`/api/v2/projects/${activeProjectId}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ name: nextName.trim() }),
-    });
-    setProjMenuOpen(false);
-    switchProject(activeProjectId);
+    try {
+      await apiFetch(`/api/v2/projects/${activeProjectId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ name: nextName.trim() }),
+      });
+      setProjMenuOpen(false);
+      await refreshProjects();
+      switchProject(activeProjectId);
+    } catch (err) {
+      alert((err as Error).message);
+    }
   }
 
   async function handleDeleteProject(id: string) {
@@ -128,7 +137,10 @@ export function ConsoleLayout() {
     try {
       await apiFetch(`/api/v2/projects/${id}`, { method: 'DELETE' });
       setProjMenuOpen(false);
-      switchProject('dev_sandbox_01');
+      await refreshProjects();
+      if (id === activeProjectId) {
+        switchProject('dev_sandbox_01');
+      }
     } catch (err) {
       alert((err as Error).message);
     }

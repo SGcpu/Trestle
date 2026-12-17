@@ -72,11 +72,18 @@ export async function authenticateRequest(
   if (options.allowConsoleBypass && request.headers['x-opensetu-console'] === '1') {
     const requestedWsId = (request.headers['x-opensetu-workspace-id'] as string | undefined)?.trim();
     const targetId = requestedWsId || DEFAULT_WORKSPACE_ID;
-    const rows = await db
+    let rows = await db
       .select()
       .from(workspaces)
       .where(eq(workspaces.id, targetId))
       .limit(1);
+    if (rows.length === 0 && targetId !== DEFAULT_WORKSPACE_ID) {
+      rows = await db
+        .select()
+        .from(workspaces)
+        .where(eq(workspaces.id, DEFAULT_WORKSPACE_ID))
+        .limit(1);
+    }
     if (rows.length > 0) {
       request.workspace = rows[0];
       return rows[0];
