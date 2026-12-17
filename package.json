@@ -1,0 +1,23 @@
+{
+  "name": "opensetu",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm --workspace=apps/server run dev",
+    "build": "npm --workspace=packages/shared run build && npm --workspace=apps/server run build && npm --workspace=apps/web run build",
+    "start": "npm --workspace=apps/server run start",
+    "typecheck": "npm --workspace=packages/shared run typecheck && npm --workspace=apps/server run typecheck && npm --workspace=apps/web run typecheck",
+    "test": "npm --workspace=apps/server run test"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

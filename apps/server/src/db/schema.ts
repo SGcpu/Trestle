@@ -1,0 +1,371 @@
+import {
+  pgTable,
+  text,
+  jsonb,
+  timestamp,
+  integer,
+  numeric,
+  boolean,
+  bigint,
+  date,
+  primaryKey,
+  unique,
+  index,
+} from 'drizzle-orm/pg-core';
+
+export const systemKeys = pgTable('system_keys', {
+  kid: text('kid').primaryKey(),
+  alg: text('alg').notNull(),
+  publicJwk: jsonb('public_jwk').$type<Record<string, unknown>>().notNull(),
+  privatePem: text('private_pem').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const workspaces = pgTable('workspaces', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  clientId: text('client_id').notNull().unique(),
+  clientSecretHash: text('client_secret_hash').notNull(),
+  clientSecretPreview: text('client_secret_preview').notNull(),
+  productInstanceId: text('product_instance_id').notNull().unique(),
+  webhookUrl: text('webhook_url'),
+  webhookSecret: text('webhook_secret').notNull(),
+  clientJwksJson: jsonb('client_jwks_json').$type<Record<string, unknown> | null>(),
+  cryptoMode: text('crypto_mode').notNull().default('PLAIN_SANDBOX'),
+  qrScanMode: text('qr_scan_mode').notNull().default('STANDARD_UPI'),
+  latencyMs: integer('latency_ms').notNull().default(0),
+  chaosRate: numeric('chaos_rate', { precision: 5, scale: 4 }).notNull().default('0'),
+  fastForwardPreDebit: boolean('fast_forward_pre_debit').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const authTokens = pgTable('auth_tokens', {
+  tokenHash: text('token_hash').primaryKey(),
+  workspaceId: text('workspace_id')
+    .notNull()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const idempotencyKeys = pgTable(
+  'idempotency_keys',
+  {
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    idempotencyKey: text('idempotency_key').notNull(),
+    httpMethod: text('http_method').notNull(),
+    requestPath: text('request_path').notNull(),
+    requestBodyHash: text('request_body_hash').notNull(),
+    responseStatus: integer('response_status').notNull(),
+    responseHeaders: jsonb('response_headers').$type<Record<string, string>>().notNull(),
+    responseBody: text('response_body').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.workspaceId, table.idempotencyKey] })],
+);
+
+export const fipInstitutions = pgTable('fip_institutions', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  fipType: text('fip_type').notNull(),
+  status: text('status').notNull().default('ONLINE'),
+  simulatedLatencyMs: integer('simulated_latency_ms').notNull().default(400),
+});
+
+export const mockCustomers = pgTable(
+  'mock_customers',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    vua: text('vua').notNull(),
+    mobile: text('mobile').notNull(),
+    fullName: text('full_name').notNull(),
+    dob: text('dob').notNull(),
+    email: text('email').notNull(),
+    pan: text('pan').notNull(),
+    address: text('address').notNull(),
+    personaTag: text('persona_tag').notNull(),
+  },
+  (table) => [unique('mock_customers_ws_vua_uniq').on(table.workspaceId, table.vua)],
+);
+
+export const mockAccounts = pgTable('mock_accounts', {
+  id: text('id').primaryKey(),
+  customerId: text('customer_id')
+    .notNull()
+    .references(() => mockCustomers.id, { onDelete: 'cascade' }),
+  fipId: text('fip_id')
+    .notNull()
+    .references(() => fipInstitutions.id),
+  fiType: text('fi_type').notNull(),
+  accType: text('acc_type').notNull(),
+  linkRefNumber: text('link_ref_number').notNull().unique(),
+  maskedAccNumber: text('masked_acc_number').notNull(),
+  ifscCode: text('ifsc_code'),
+  branch: text('branch'),
+  openingBalancePaise: bigint('opening_balance_paise', { mode: 'bigint' }).notNull().default(0n),
+  currentBalancePaise: bigint('current_balance_paise', { mode: 'bigint' }).notNull().default(0n),
+  metadataJson: jsonb('metadata_json').$type<Record<string, unknown>>().notNull().default({}),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const mockTransactions = pgTable(
+  'mock_transactions',
+  {
+    id: text('id').primaryKey(),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => mockAccounts.id, { onDelete: 'cascade' }),
+    txnId: text('txn_id').notNull(),
+    referenceRrn: text('reference_rrn').notNull(),
+    type: text('type').notNull(),
+    mode: text('mode').notNull(),
+    amountPaise: bigint('amount_paise', { mode: 'bigint' }).notNull(),
+    balanceAfterPaise: bigint('balance_after_paise', { mode: 'bigint' }).notNull(),
+    narration: text('narration').notNull(),
+    valueDate: date('value_date').notNull(),
+    txnTimestamp: timestamp('txn_timestamp', { withTimezone: true }).notNull(),
+  },
+  (table) => [index('idx_mock_txns_acc_time').on(table.accountId, table.txnTimestamp)],
+);
+
+export const mockMfHoldings = pgTable('mock_mf_holdings', {
+  id: text('id').primaryKey(),
+  accountId: text('account_id')
+    .notNull()
+    .references(() => mockAccounts.id, { onDelete: 'cascade' }),
+  amc: text('amc').notNull(),
+  registrar: text('registrar').notNull(),
+  schemeCode: text('scheme_code').notNull(),
+  isin: text('isin').notNull(),
+  amfiCode: text('amfi_code').notNull(),
+  schemeName: text('scheme_name').notNull(),
+  schemeCategory: text('scheme_category').notNull(),
+  closingUnits: numeric('closing_units', { precision: 14, scale: 4 }).notNull(),
+  nav: numeric('nav', { precision: 12, scale: 4 }).notNull(),
+  costValuePaise: bigint('cost_value_paise', { mode: 'bigint' }).notNull(),
+  currentValuePaise: bigint('current_value_paise', { mode: 'bigint' }).notNull(),
+  navDate: date('nav_date').notNull(),
+});
+
+export const consents = pgTable('consents', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id')
+    .notNull()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  consentHandle: text('consent_handle').notNull().unique(),
+  consentId: text('consent_id').unique(),
+  vua: text('vua').notNull(),
+  status: text('status').notNull().default('PENDING'),
+  fetchType: text('fetch_type').notNull(),
+  consentMode: text('consent_mode').notNull(),
+  fiTypes: jsonb('fi_types').$type<string[]>().notNull(),
+  purposeJson: jsonb('purpose_json').$type<Record<string, unknown>>().notNull(),
+  dataRangeFrom: timestamp('data_range_from', { withTimezone: true }).notNull(),
+  dataRangeTo: timestamp('data_range_to', { withTimezone: true }).notNull(),
+  consentStart: timestamp('consent_start', { withTimezone: true }).notNull(),
+  consentExpiry: timestamp('consent_expiry', { withTimezone: true }).notNull(),
+  redirectUrl: text('redirect_url'),
+  webhookUrl: text('webhook_url'),
+  linkedAccountIds: jsonb('linked_account_ids').$type<string[]>().notNull().default([]),
+  artefactJson: jsonb('artefact_json').$type<Record<string, unknown> | null>(),
+  signedConsentJws: text('signed_consent_jws'),
+  useCount: integer('use_count').notNull().default(0),
+  traceId: text('trace_id').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const fiSessions = pgTable('fi_sessions', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id')
+    .notNull()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  consentId: text('consent_id')
+    .notNull()
+    .references(() => consents.id, { onDelete: 'cascade' }),
+  status: text('status').notNull().default('PENDING'),
+  cryptoMode: text('crypto_mode').notNull(),
+  dataRangeFrom: timestamp('data_range_from', { withTimezone: true }).notNull(),
+  dataRangeTo: timestamp('data_range_to', { withTimezone: true }).notNull(),
+  fiuKeyMaterial: jsonb('fiu_key_material').$type<Record<string, unknown> | null>(),
+  fipKeyMaterial: jsonb('fip_key_material').$type<Record<string, unknown> | null>(),
+  payloadJson: jsonb('payload_json').$type<Record<string, unknown> | null>(),
+  cryptoDebugTrace: jsonb('crypto_debug_trace').$type<Record<string, unknown> | null>(),
+  errorCode: text('error_code'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+});
+
+export const upiQrs = pgTable(
+  'upi_qrs',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    qrType: text('qr_type').notNull(),
+    status: text('status').notNull().default('ACTIVE'),
+    merchantRefId: text('merchant_ref_id'),
+    payeeVpa: text('payee_vpa').notNull(),
+    payeeName: text('payee_name').notNull(),
+    amountPaise: bigint('amount_paise', { mode: 'bigint' }),
+    minAmountPaise: bigint('min_amount_paise', { mode: 'bigint' }),
+    note: text('note'),
+    mcc: text('mcc').notNull().default('5999'),
+    upiUri: text('upi_uri').notNull(),
+    tpvAccountNumber: text('tpv_account_number'),
+    tpvIfsc: text('tpv_ifsc'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [unique('upi_qrs_ws_mref_uniq').on(table.workspaceId, table.merchantRefId)],
+);
+
+export const upiPayments = pgTable('upi_payments', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id')
+    .notNull()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  qrId: text('qr_id')
+    .notNull()
+    .references(() => upiQrs.id, { onDelete: 'cascade' }),
+  status: text('status').notNull().default('CREATED'),
+  amountPaise: bigint('amount_paise', { mode: 'bigint' }).notNull(),
+  payerVpa: text('payer_vpa'),
+  payerAccountNumber: text('payer_account_number'),
+  payerIfsc: text('payer_ifsc'),
+  rrn: text('rrn').unique(),
+  failureCode: text('failure_code'),
+  failureReason: text('failure_reason'),
+  settleAfter: timestamp('settle_after', { withTimezone: true }),
+  settledAt: timestamp('settled_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const upiMandates = pgTable('upi_mandates', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id')
+    .notNull()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  status: text('status').notNull().default('CREATED'),
+  vpa: text('vpa').notNull(),
+  maxAmountPaise: bigint('max_amount_paise', { mode: 'bigint' }).notNull(),
+  frequency: text('frequency').notNull(),
+  startDate: date('start_date').notNull(),
+  endDate: date('end_date').notNull(),
+  lastPreDebitNotifiedAt: timestamp('last_pre_debit_notified_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const upiMandateExecutions = pgTable('upi_mandate_executions', {
+  id: text('id').primaryKey(),
+  mandateId: text('mandate_id')
+    .notNull()
+    .references(() => upiMandates.id, { onDelete: 'cascade' }),
+  amountPaise: bigint('amount_paise', { mode: 'bigint' }).notNull(),
+  status: text('status').notNull(),
+  rrn: text('rrn'),
+  failureCode: text('failure_code'),
+  executedAt: timestamp('executed_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const ifscDirectory = pgTable('ifsc_directory', {
+  ifscCode: text('ifsc_code').primaryKey(),
+  bankName: text('bank_name').notNull(),
+  branch: text('branch').notNull(),
+  city: text('city').notNull(),
+  state: text('state').notNull(),
+  micr: text('micr'),
+});
+
+export const esignRequests = pgTable('esign_requests', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id')
+    .notNull()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  status: text('status').notNull().default('INITIATED'),
+  signerName: text('signer_name').notNull(),
+  signerEmail: text('signer_email'),
+  redirectUrl: text('redirect_url'),
+  sourcePdfPath: text('source_pdf_path').notNull(),
+  signedPdfPath: text('signed_pdf_path'),
+  documentSha256: text('document_sha256').notNull(),
+  auditCertificateId: text('audit_certificate_id'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const bbpsBillers = pgTable('bbps_billers', {
+  billerId: text('biller_id').primaryKey(),
+  name: text('name').notNull(),
+  category: text('category').notNull(),
+  customerParamsSchema: jsonb('customer_params_schema')
+    .$type<Record<string, unknown>>()
+    .notNull(),
+});
+
+export const bbpsBills = pgTable('bbps_bills', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id')
+    .notNull()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  billerId: text('biller_id')
+    .notNull()
+    .references(() => bbpsBillers.billerId),
+  consumerNumber: text('consumer_number').notNull(),
+  billNumber: text('bill_number').notNull(),
+  customerName: text('customer_name').notNull(),
+  amountPaise: bigint('amount_paise', { mode: 'bigint' }).notNull(),
+  dueDate: date('due_date').notNull(),
+  status: text('status').notNull().default('FETCHED'),
+  npciRefId: text('npci_ref_id').unique(),
+  paidAt: timestamp('paid_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const webhookDeliveries = pgTable(
+  'webhook_deliveries',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    eventId: text('event_id').notNull(),
+    eventType: text('event_type').notNull(),
+    targetUrl: text('target_url').notNull(),
+    payloadJson: jsonb('payload_json').$type<Record<string, unknown>>().notNull(),
+    signature: text('signature').notNull(),
+    status: text('status').notNull().default('PENDING'),
+    attemptCount: integer('attempt_count').notNull().default(0),
+    maxAttempts: integer('max_attempts').notNull().default(4),
+    nextRetryAt: timestamp('next_retry_at', { withTimezone: true }).notNull().defaultNow(),
+    lastHttpStatus: integer('last_http_status'),
+    lastResponseBody: text('last_response_body'),
+    lastLatencyMs: integer('last_latency_ms'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('idx_webhooks_pending').on(table.status, table.nextRetryAt)],
+);
+
+export const webhookSinkMessages = pgTable('webhook_sink_messages', {
+  id: text('id').primaryKey(),
+  workspaceId: text('workspace_id')
+    .notNull()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  eventId: text('event_id'),
+  eventType: text('event_type'),
+  headersJson: jsonb('headers_json').$type<Record<string, string>>().notNull(),
+  bodyText: text('body_text').notNull(),
+  signatureValid: boolean('signature_valid').notNull(),
+  receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+});

@@ -1,0 +1,307 @@
+import type { DbConnection } from './client.js';
+
+const MIGRATION_SQL = `
+CREATE TABLE IF NOT EXISTS system_keys (
+  kid TEXT PRIMARY KEY,
+  alg TEXT NOT NULL,
+  public_jwk JSONB NOT NULL,
+  private_pem TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS workspaces (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  client_id TEXT UNIQUE NOT NULL,
+  client_secret_hash TEXT NOT NULL,
+  client_secret_preview TEXT NOT NULL,
+  product_instance_id TEXT UNIQUE NOT NULL,
+  webhook_url TEXT,
+  webhook_secret TEXT NOT NULL,
+  client_jwks_json JSONB,
+  crypto_mode TEXT NOT NULL DEFAULT 'PLAIN_SANDBOX' CHECK (crypto_mode IN ('PLAIN_SANDBOX', 'STRICT_REBIT')),
+  qr_scan_mode TEXT NOT NULL DEFAULT 'STANDARD_UPI' CHECK (qr_scan_mode IN ('STANDARD_UPI', 'LAN_WEB_SCAN')),
+  latency_ms INTEGER NOT NULL DEFAULT 0 CHECK (latency_ms BETWEEN 0 AND 10000),
+  chaos_rate NUMERIC(5,4) NOT NULL DEFAULT 0 CHECK (chaos_rate BETWEEN 0 AND 1),
+  fast_forward_pre_debit BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS auth_tokens (
+  token_hash TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  idempotency_key TEXT NOT NULL,
+  http_method TEXT NOT NULL,
+  request_path TEXT NOT NULL,
+  request_body_hash TEXT NOT NULL,
+  response_status INTEGER NOT NULL,
+  response_headers JSONB NOT NULL,
+  response_body TEXT NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (workspace_id, idempotency_key)
+);
+
+CREATE TABLE IF NOT EXISTS fip_institutions (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  fip_type TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'ONLINE' CHECK (status IN ('ONLINE', 'DEGRADED', 'OFFLINE')),
+  simulated_latency_ms INTEGER NOT NULL DEFAULT 400
+);
+
+CREATE TABLE IF NOT EXISTS mock_customers (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  vua TEXT NOT NULL,
+  mobile TEXT NOT NULL,
+  full_name TEXT NOT NULL,
+  dob TEXT NOT NULL,
+  email TEXT NOT NULL,
+  pan TEXT NOT NULL,
+  address TEXT NOT NULL,
+  persona_tag TEXT NOT NULL,
+  UNIQUE (workspace_id, vua)
+);
+
+CREATE TABLE IF NOT EXISTS mock_accounts (
+  id TEXT PRIMARY KEY,
+  customer_id TEXT NOT NULL REFERENCES mock_customers(id) ON DELETE CASCADE,
+  fip_id TEXT NOT NULL REFERENCES fip_institutions(id),
+  fi_type TEXT NOT NULL CHECK (fi_type IN ('DEPOSIT', 'TERM_DEPOSIT', 'RECURRING_DEPOSIT', 'MUTUAL_FUNDS', 'EQUITIES', 'GST')),
+  acc_type TEXT NOT NULL,
+  link_ref_number TEXT UNIQUE NOT NULL,
+  masked_acc_number TEXT NOT NULL,
+  ifsc_code TEXT,
+  branch TEXT,
+  opening_balance_paise BIGINT NOT NULL DEFAULT 0,
+  current_balance_paise BIGINT NOT NULL DEFAULT 0,
+  metadata_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS mock_transactions (
+  id TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL REFERENCES mock_accounts(id) ON DELETE CASCADE,
+  txn_id TEXT NOT NULL,
+  reference_rrn TEXT NOT NULL,
+  type TEXT NOT NULL CHECK (type IN ('CREDIT', 'DEBIT')),
+  mode TEXT NOT NULL CHECK (mode IN ('UPI', 'NEFT', 'IMPS', 'ATM', 'CARD', 'ACH', 'INTEREST', 'FT', 'OTHERS')),
+  amount_paise BIGINT NOT NULL CHECK (amount_paise > 0),
+  balance_after_paise BIGINT NOT NULL,
+  narration TEXT NOT NULL,
+  value_date DATE NOT NULL,
+  txn_timestamp TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mock_txns_acc_time ON mock_transactions (account_id, txn_timestamp ASC);
+
+CREATE TABLE IF NOT EXISTS mock_mf_holdings (
+  id TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL REFERENCES mock_accounts(id) ON DELETE CASCADE,
+  amc TEXT NOT NULL,
+  registrar TEXT NOT NULL,
+  scheme_code TEXT NOT NULL,
+  isin TEXT NOT NULL,
+  amfi_code TEXT NOT NULL,
+  scheme_name TEXT NOT NULL,
+  scheme_category TEXT NOT NULL,
+  closing_units NUMERIC(14,4) NOT NULL,
+  nav NUMERIC(12,4) NOT NULL,
+  cost_value_paise BIGINT NOT NULL,
+  current_value_paise BIGINT NOT NULL,
+  nav_date DATE NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS consents (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  consent_handle TEXT UNIQUE NOT NULL,
+  consent_id TEXT UNIQUE,
+  vua TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'ACTIVE', 'PAUSED', 'REJECTED', 'REVOKED', 'EXPIRED')),
+  fetch_type TEXT NOT NULL CHECK (fetch_type IN ('ONETIME', 'PERIODIC')),
+  consent_mode TEXT NOT NULL CHECK (consent_mode IN ('VIEW', 'STORE', 'QUERY', 'STREAM')),
+  fi_types JSONB NOT NULL,
+  purpose_json JSONB NOT NULL,
+  data_range_from TIMESTAMPTZ NOT NULL,
+  data_range_to TIMESTAMPTZ NOT NULL,
+  consent_start TIMESTAMPTZ NOT NULL,
+  consent_expiry TIMESTAMPTZ NOT NULL,
+  redirect_url TEXT,
+  webhook_url TEXT,
+  linked_account_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+  artefact_json JSONB,
+  signed_consent_jws TEXT,
+  use_count INTEGER NOT NULL DEFAULT 0,
+  trace_id TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS fi_sessions (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  consent_id TEXT NOT NULL REFERENCES consents(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'PROCESSING', 'COMPLETED', 'PARTIAL', 'FAILED', 'EXPIRED')),
+  crypto_mode TEXT NOT NULL,
+  data_range_from TIMESTAMPTZ NOT NULL,
+  data_range_to TIMESTAMPTZ NOT NULL,
+  fiu_key_material JSONB,
+  fip_key_material JSONB,
+  payload_json JSONB,
+  crypto_debug_trace JSONB,
+  error_code TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  completed_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS upi_qrs (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  qr_type TEXT NOT NULL CHECK (qr_type IN ('DYNAMIC', 'STATIC')),
+  status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'PAID', 'EXPIRED', 'CANCELLED')),
+  merchant_ref_id TEXT,
+  payee_vpa TEXT NOT NULL,
+  payee_name TEXT NOT NULL,
+  amount_paise BIGINT,
+  min_amount_paise BIGINT,
+  note TEXT,
+  mcc TEXT NOT NULL DEFAULT '5999',
+  upi_uri TEXT NOT NULL,
+  tpv_account_number TEXT,
+  tpv_ifsc TEXT,
+  expires_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (workspace_id, merchant_ref_id)
+);
+
+CREATE TABLE IF NOT EXISTS upi_payments (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  qr_id TEXT NOT NULL REFERENCES upi_qrs(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'CREATED' CHECK (status IN ('CREATED', 'PENDING_SETTLEMENT', 'PAID', 'FAILED', 'EXPIRED')),
+  amount_paise BIGINT NOT NULL CHECK (amount_paise > 0),
+  payer_vpa TEXT,
+  payer_account_number TEXT,
+  payer_ifsc TEXT,
+  rrn TEXT UNIQUE,
+  failure_code TEXT,
+  failure_reason TEXT,
+  settle_after TIMESTAMPTZ,
+  settled_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS upi_mandates (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'CREATED' CHECK (status IN ('CREATED', 'ACTIVE', 'PAUSED', 'REJECTED', 'REVOKED', 'EXPIRED')),
+  vpa TEXT NOT NULL,
+  max_amount_paise BIGINT NOT NULL CHECK (max_amount_paise > 0),
+  frequency TEXT NOT NULL CHECK (frequency IN ('MONTHLY', 'WEEKLY', 'ON_PRESENTMENT')),
+  start_date DATE NOT NULL,
+  end_date DATE NOT NULL,
+  last_pre_debit_notified_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS upi_mandate_executions (
+  id TEXT PRIMARY KEY,
+  mandate_id TEXT NOT NULL REFERENCES upi_mandates(id) ON DELETE CASCADE,
+  amount_paise BIGINT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('SUCCESS', 'FAILED')),
+  rrn TEXT,
+  failure_code TEXT,
+  executed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS ifsc_directory (
+  ifsc_code TEXT PRIMARY KEY,
+  bank_name TEXT NOT NULL,
+  branch TEXT NOT NULL,
+  city TEXT NOT NULL,
+  state TEXT NOT NULL,
+  micr TEXT
+);
+
+CREATE TABLE IF NOT EXISTS esign_requests (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'INITIATED' CHECK (status IN ('INITIATED', 'OTP_VERIFIED', 'SIGNED', 'REJECTED', 'EXPIRED')),
+  signer_name TEXT NOT NULL,
+  signer_email TEXT,
+  redirect_url TEXT,
+  source_pdf_path TEXT NOT NULL,
+  signed_pdf_path TEXT,
+  document_sha256 TEXT NOT NULL,
+  audit_certificate_id TEXT,
+  expires_at TIMESTAMPTZ NOT NULL,
+  completed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS bbps_billers (
+  biller_id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL CHECK (category IN ('ELECTRICITY', 'BROADBAND', 'LOAN_REPAYMENT', 'FASTAG', 'WATER')),
+  customer_params_schema JSONB NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS bbps_bills (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  biller_id TEXT NOT NULL REFERENCES bbps_billers(biller_id),
+  consumer_number TEXT NOT NULL,
+  bill_number TEXT NOT NULL,
+  customer_name TEXT NOT NULL,
+  amount_paise BIGINT NOT NULL,
+  due_date DATE NOT NULL,
+  status TEXT NOT NULL DEFAULT 'FETCHED' CHECK (status IN ('FETCHED', 'PAYMENT_INITIATED', 'PAID', 'FAILED')),
+  npci_ref_id TEXT UNIQUE,
+  paid_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS webhook_deliveries (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  event_id TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  target_url TEXT NOT NULL,
+  payload_json JSONB NOT NULL,
+  signature TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'DELIVERING', 'RETRY_SCHEDULED', 'DELIVERED', 'DEAD_LETTER')),
+  attempt_count INTEGER NOT NULL DEFAULT 0,
+  max_attempts INTEGER NOT NULL DEFAULT 4,
+  next_retry_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_http_status INTEGER,
+  last_response_body TEXT,
+  last_latency_ms INTEGER,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_webhooks_pending ON webhook_deliveries (status, next_retry_at);
+
+CREATE TABLE IF NOT EXISTS webhook_sink_messages (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  event_id TEXT,
+  event_type TEXT,
+  headers_json JSONB NOT NULL,
+  body_text TEXT NOT NULL,
+  signature_valid BOOLEAN NOT NULL,
+  received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+`;
+
+export async function runMigrations(conn: DbConnection): Promise<void> {
+  await conn.execRawSql(MIGRATION_SQL);
+}
