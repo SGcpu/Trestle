@@ -11,7 +11,7 @@
     "dev": "npm --workspace=apps/server run dev",
     "build": "npm --workspace=packages/shared run build && npm --workspace=apps/server run build && npm --workspace=apps/web run build",
     "start": "npm --workspace=apps/server run start",
-    "typecheck": "npm --workspace=packages/shared run typecheck && npm --workspace=apps/server run typecheck && npm --workspace=apps/web run typecheck",
+    "typecheck": "npm --workspace=packages/shared run build && npm --workspace=apps/server run typecheck && npm --workspace=apps/web run typecheck",
     "test": "npm --workspace=apps/server run test",
     "test:interop": "python scripts/verify-rebit-interop.py"
   },
