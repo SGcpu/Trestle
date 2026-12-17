@@ -79,6 +79,21 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltApp>
       return;
     }
 
+    // Browser asset endpoints (<img>, <iframe>, <a download>) default to dev_sandbox_01 if no auth headers sent
+    const isBrowserAsset =
+      request.method === 'GET' &&
+      (urlPath.endsWith('/image') ||
+        urlPath.endsWith('/source-pdf') ||
+        urlPath.endsWith('/signed-pdf'));
+    if (
+      isBrowserAsset &&
+      !request.headers.authorization &&
+      !request.headers['x-client-id'] &&
+      !request.headers['x-opensetu-console']
+    ) {
+      request.headers['x-opensetu-console'] = '1';
+    }
+
     const ws = await authenticateRequest(conn.db, request, reply, {
       allowConsoleBypass: true,
     });

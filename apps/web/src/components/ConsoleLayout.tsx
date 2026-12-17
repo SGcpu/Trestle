@@ -5,6 +5,7 @@ import {
   ShieldCheck,
   Webhook,
   QrCode,
+  PlayCircle,
   RotateCcw,
   WifiOff,
 } from 'lucide-react';
@@ -14,6 +15,7 @@ import { apiFetch } from '../api';
 const navItems = [
   { to: '/', label: 'Overview & Keys', icon: LayoutDashboard, end: true },
   { to: '/personas', label: 'Mock FIPs & Personas', icon: Users },
+  { to: '/simulators', label: 'Protocol Simulators', icon: PlayCircle },
   { to: '/crypto', label: 'ReBIT Crypto Playground', icon: ShieldCheck },
   { to: '/webhooks', label: 'Webhooks & Sink', icon: Webhook },
   { to: '/sim/upi/scanner', label: 'UPI Virtual Scanner', icon: QrCode },
