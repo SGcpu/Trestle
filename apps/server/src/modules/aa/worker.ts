@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { and, asc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
-import { paiseToInrString } from '@opensetu/shared';
+import { paiseToInrString } from '@trestle/shared';
 import type { DbConnection } from '../../db/client.js';
 import {
   consents,

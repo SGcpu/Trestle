@@ -81,8 +81,8 @@ export function buildOpenApiSpec(serverUrl: string) {
             type: 'object',
             required: ['clientID', 'secret'],
             properties: {
-              clientID: { type: 'string', example: 'cli_opensetu_dev_01' },
-              secret: { type: 'string', example: 'sec_opensetu_dev_secret_01' },
+              clientID: { type: 'string', example: 'cli_trestle_dev_01' },
+              secret: { type: 'string', example: 'sec_trestle_dev_secret_01' },
               grant_type: { type: 'string', default: 'client_credentials' },
             },
           }),

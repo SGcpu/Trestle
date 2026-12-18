@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-OpenSetu Cross-Language ReBIT Interop Smoke Check (Python)
+Trestle Cross-Language ReBIT Interop Smoke Check (Python)
 Verifies RS256 Detached JWS + X25519 ECDH + 32B Nonce XOR + HKDF-SHA256 + AES-256-GCM
 completely independently of Node.js crypto.
 """
@@ -23,7 +23,7 @@ except ImportError:
     print("Install it with: pip install cryptography")
     sys.exit(1)
 
-BASE_URL = os.environ.get("OPENSETU_URL", "http://localhost:4000").rstrip("/")
+BASE_URL = os.environ.get("TRESTLE_URL", "http://localhost:4000").rstrip("/")
 
 
 def b64url_decode(s: str) -> bytes:
@@ -50,7 +50,7 @@ def to_paise(inr_str: str) -> int:
 
 
 def main():
-    print(f"[1/6] Connecting to OpenSetu at {BASE_URL}...")
+    print(f"[1/6] Connecting to Trestle at {BASE_URL}...")
     health = http_json("GET", "/health")
     print(f"      Health OK (driver={health.get('driver')})")
 
@@ -59,7 +59,7 @@ def main():
         "POST",
         "/api/v2/projects",
         {"name": "Python Interop Smoke"},
-        headers={"x-opensetu-console": "1"},
+        headers={"x-trestle-console": "1"},
     )
     proj = proj_resp["project"]
     proj_id = proj["id"]
@@ -179,7 +179,7 @@ def main():
             assert running == closing, f"Balance mismatch: {running} != {closing}"
         print(f"      SUCCESS! Decrypted {len(deposits)} DEPOSIT accounts with exact paise continuity.")
     finally:
-        http_json("DELETE", f"/api/v2/projects/{proj_id}", headers={"x-opensetu-console": "1"})
+        http_json("DELETE", f"/api/v2/projects/{proj_id}", headers={"x-trestle-console": "1"})
         print(f"      Cleaned up temporary project {proj_id}.")
 
 

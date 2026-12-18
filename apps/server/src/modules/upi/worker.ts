@@ -1,5 +1,5 @@
 import { eq, inArray, sql } from 'drizzle-orm';
-import { paiseToInrString } from '@opensetu/shared';
+import { paiseToInrString } from '@trestle/shared';
 import type { DbConnection } from '../../db/client.js';
 import { upiPayments, upiQrs, workspaces } from '../../db/schema.js';
 import { enqueueWebhook } from '../webhooks/service.js';

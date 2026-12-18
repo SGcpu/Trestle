@@ -29,7 +29,7 @@ Trestle gives Indian FinTech developers a **zero-gate, single-origin (`http://lo
 - **Zero native compilation (`node-gyp`-free):** Powered by `@electric-sql/pglite` (pure WASM PostgreSQL), Node `node:crypto`, `jose`, `qrcode`, `jsqr`, `pngjs`, and `pdf-lib`.
 - **100% offline runtime:** Bundled `@fontsource/inter`, `@fontsource/jetbrains-mono`, and `lucide-react`. Works in Airplane Mode.
 - **Full-stack single origin on Port `4000`:** REST APIs, OpenBridge Developer Console (`/`), Hosted AA Consent (`/consent/:id`), MockPay (`/sim/upi/*`), Reverse Penny Drop (`/sim/upi/rpd/:id`), Mock DigiLocker (`/sim/digilocker/:id`), Mock eSign (`/sim/esign/:id`), and Hosted NPCI ONMAGS eNACH (`/sim/enach/:id`).
-- **Multi-project isolation, Snapshots & exports:** Isolated workspaces (`x-opensetu-workspace-id`), exportable/importable `trestle.snapshot.v1` CI/CD fixtures (`--seed` / `TRESTLE_SEED_FILE`), per-workspace chaos/latency sliders, HAR 1.2 inspector capture, and CSV/JSON/Postman/Bruno exports.
+- **Multi-project isolation, Snapshots & exports:** Isolated workspaces (`x-trestle-workspace-id`), exportable/importable `trestle.snapshot.v1` CI/CD fixtures (`--seed` / `TRESTLE_SEED_FILE`), per-workspace chaos/latency sliders, HAR 1.2 inspector capture, and CSV/JSON/Postman/Bruno exports.
 
 ---
 
@@ -50,10 +50,10 @@ Open **`http://localhost:4000`** for OpenBridge Mission Control.
 | Header / Field | Value |
 | :--- | :--- |
 | **Base URL** | `http://localhost:4000` |
-| **`x-client-id`** | `cli_opensetu_dev_01` |
-| **`x-client-secret`** | `sec_opensetu_dev_secret_01` |
-| **`x-product-instance-id`** | `pi_opensetu_dev_01` |
-| **`webhookSecret` (HMAC-SHA256)** | `whsec_opensetu_dev_01` |
+| **`x-client-id`** | `cli_trestle_dev_01` |
+| **`x-client-secret`** | `sec_trestle_dev_secret_01` |
+| **`x-product-instance-id`** | `pi_trestle_dev_01` |
+| **`webhookSecret` (HMAC-SHA256)** | `whsec_trestle_dev_01` |
 | **Sandbox OTP (AA / DigiLocker / eSign)** | `123456` |
 
 </details>
@@ -104,9 +104,9 @@ Trestle exposes Setu-compatible route aliases (`/consents`, `/sessions`, `/api/v
 | Endpoint | Output |
 | :--- | :--- |
 | `GET /openapi.json` | Auto-generated OpenAPI 3.1 specification |
-| `GET /api/v2/sdk/typescript` | Zero-dependency `opensetu-client.ts` |
-| `GET /api/v2/sdk/python` | Zero-dependency `opensetu_client.py` |
-| `GET /api/v2/sdk/env` | Ready-to-use `.env.opensetu` |
+| `GET /api/v2/sdk/typescript` | Zero-dependency `trestle-client.ts` |
+| `GET /api/v2/sdk/python` | Zero-dependency `trestle_client.py` |
+| `GET /api/v2/sdk/env` | Ready-to-use `.env.trestle` |
 
 ---
 
@@ -145,12 +145,23 @@ Every persona comes with deterministic 12-month ledgers and integer `BIGINT` pai
 
 ---
 
+## Living Financial World Engine
+
+Trestle runs in **Connected World Mode** (`worldMode: "CONNECTED"`, default) so every rail reads from and mutates one shared, causally consistent financial graph:
+
+- **Unified Identity Graph (`entity_identifiers`):** PAN, Mobile, VUA, VPA (`aarav@openupi`), Bank Account+IFSC, GSTIN, and PRAN resolve to the same live customer while preserving all Tier-1 magic fault inputs.
+- **Double-Entry `ClearingHouse`:** UPI QR payments, refunds, payouts, eNACH presentments, penny-drops, and BBPS bill payments check real balances (organically failing with `U30` or `04`) and post atomic `BIGINT` paise ledger entries with matching UTRs.
+- **Causal Propagation DAG & Weighted Credit Scoring:** Loan disbursal payouts append active Bureau tradelines; eNACH bounces post ₹590 `ACH RTN CHG` fees, escalate DPD (`000 -> 030`), and drop Credit Scores; underwriting pulls append hard enquiries.
+- **Financial DNA Persona Synthesizer & Virtual Time-Warp Clock:** Generate custom constraint-solved personas via `POST /api/v2/world/personas/synthesize` (or the **Synthesize Custom Persona** drawer in `/personas`) and fast-forward time (`+1d / +7d / +1m`) from the Top Status Bar clock to trigger salaries, eNACH EMIs, MF SIPs, and Bureau rollovers.
+
+---
+
 ## PostgreSQL / pgAdmin Mode (Optional)
 
-By default Trestle persists to `./data/opensetu-pg` via PGlite. To connect to an external PostgreSQL 16 instance:
+By default Trestle persists to `./data/trestle-pg` via PGlite. To connect to an external PostgreSQL 16 instance:
 
 ```bash
-DATABASE_URL=postgres://postgres:postgres@localhost:5432/opensetu npm run dev
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/trestle npm run dev
 ```
 
 ## Verification & Tests

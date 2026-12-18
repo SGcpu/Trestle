@@ -3,9 +3,9 @@ import { eq, asc, inArray } from 'drizzle-orm';
 import {
   TrestleSnapshotV1Schema,
   type TrestleSnapshotV1,
-  OpenSetuError,
+  TrestleError,
   ERROR_CODES,
-} from '@opensetu/shared';
+} from '@trestle/shared';
 import type { AppDatabase } from '../../db/client.js';
 import {
   workspaces,
@@ -39,8 +39,12 @@ import {
   enachPresentments,
   bureauProfiles,
   bureauPullLogs,
+  entityIdentifiers,
+  clearingTransfers,
+  worldCausalEvents,
 } from '../../db/schema.js';
 import { computeScoreBand } from '../bureau/seed.js';
+import { indexCustomerIdentifiers } from '../../world/identity-graph.js';
 import { sha256Hex, secretPreview } from '../../db/seed.js';
 
 export interface SnapshotImportResult {
@@ -66,7 +70,7 @@ export async function exportWorkspaceSnapshot(
     .limit(1);
 
   if (!ws) {
-    throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, `Workspace ${workspaceId} not found`);
+    throw new TrestleError(404, ERROR_CODES.NOT_FOUND, `Workspace ${workspaceId} not found`);
   }
 
   const fips = await db.select().from(fipInstitutions).orderBy(asc(fipInstitutions.id));
@@ -293,6 +297,8 @@ export async function exportWorkspaceSnapshot(
         pan: c.pan,
         address: c.address,
         personaTag: c.personaTag,
+        primaryVpa: c.primaryVpa,
+        dnaProfileJson: c.dnaProfileJson,
       },
       accounts: custAccounts,
       ...(bp
@@ -318,6 +324,8 @@ export async function exportWorkspaceSnapshot(
       latencyMs: ws.latencyMs,
       chaosRate: Number(ws.chaosRate),
       fastForwardPreDebit: ws.fastForwardPreDebit,
+      worldMode: ws.worldMode as 'CONNECTED' | 'CLASSIC_STUB',
+      virtualNow: ws.virtualNow.toISOString(),
     },
     fipStatuses: fips.map((f) => ({
       id: f.id,
@@ -429,7 +437,7 @@ export async function importWorkspaceSnapshot(
 ): Promise<SnapshotImportResult> {
   const parsed = TrestleSnapshotV1Schema.safeParse(rawPayload);
   if (!parsed.success) {
-    throw new OpenSetuError(
+    throw new TrestleError(
       400,
       ERROR_CODES.INVALID_SNAPSHOT_SCHEMA,
       'Snapshot JSON failed trestle.snapshot.v1 schema validation',
@@ -473,8 +481,13 @@ export async function importWorkspaceSnapshot(
         latencyMs: snap.projectMeta.latencyMs,
         chaosRate: String(snap.projectMeta.chaosRate),
         fastForwardPreDebit: snap.projectMeta.fastForwardPreDebit,
+        worldMode: snap.projectMeta.worldMode ?? 'CONNECTED',
+        ...(snap.projectMeta.virtualNow ? { virtualNow: new Date(snap.projectMeta.virtualNow) } : {}),
       });
     } else {
+      await tx.delete(worldCausalEvents).where(eq(worldCausalEvents.workspaceId, targetWorkspaceId));
+      await tx.delete(clearingTransfers).where(eq(clearingTransfers.workspaceId, targetWorkspaceId));
+      await tx.delete(entityIdentifiers).where(eq(entityIdentifiers.workspaceId, targetWorkspaceId));
       await tx.delete(bureauPullLogs).where(eq(bureauPullLogs.workspaceId, targetWorkspaceId));
       await tx.delete(bureauProfiles).where(eq(bureauProfiles.workspaceId, targetWorkspaceId));
       await tx.delete(enachPresentments).where(eq(enachPresentments.workspaceId, targetWorkspaceId));
@@ -507,6 +520,8 @@ export async function importWorkspaceSnapshot(
           latencyMs: snap.projectMeta.latencyMs,
           chaosRate: String(snap.projectMeta.chaosRate),
           fastForwardPreDebit: snap.projectMeta.fastForwardPreDebit,
+          worldMode: snap.projectMeta.worldMode ?? 'CONNECTED',
+          ...(snap.projectMeta.virtualNow ? { virtualNow: new Date(snap.projectMeta.virtualNow) } : {}),
           updatedAt: new Date(),
         })
         .where(eq(workspaces.id, targetWorkspaceId));
@@ -530,18 +545,25 @@ export async function importWorkspaceSnapshot(
 
     for (const p of snap.personas) {
       const custId = mapId(p.customer.id, 'cust');
-      await tx.insert(mockCustomers).values({
-        id: custId,
-        workspaceId: targetWorkspaceId,
-        vua: p.customer.vua,
-        mobile: p.customer.mobile,
-        fullName: p.customer.fullName,
-        dob: p.customer.dob,
-        email: p.customer.email,
-        pan: p.customer.pan,
-        address: p.customer.address,
-        personaTag: p.customer.personaTag,
-      });
+      const [insertedCust] = await tx
+        .insert(mockCustomers)
+        .values({
+          id: custId,
+          workspaceId: targetWorkspaceId,
+          vua: p.customer.vua,
+          mobile: p.customer.mobile,
+          fullName: p.customer.fullName,
+          dob: p.customer.dob,
+          email: p.customer.email,
+          pan: p.customer.pan,
+          address: p.customer.address,
+          personaTag: p.customer.personaTag,
+          primaryVpa: p.customer.primaryVpa ?? null,
+          dnaProfileJson: p.customer.dnaProfileJson ?? null,
+        })
+        .returning();
+
+      const insertedAccs: Array<{ id: string; fiType: string; ifscCode: string | null; metadataJson: Record<string, unknown> }> = [];
 
       if (p.bureauOverride) {
         await tx.insert(bureauProfiles).values({
@@ -574,6 +596,12 @@ export async function importWorkspaceSnapshot(
           branch: acc.branch ?? null,
           openingBalancePaise: BigInt(acc.openingBalancePaise),
           currentBalancePaise: BigInt(acc.currentBalancePaise),
+          metadataJson: acc.metadataJson,
+        });
+        insertedAccs.push({
+          id: accId,
+          fiType: acc.fiType,
+          ifscCode: acc.ifscCode ?? null,
           metadataJson: acc.metadataJson,
         });
 
@@ -690,6 +718,8 @@ export async function importWorkspaceSnapshot(
           );
         }
       }
+
+      await indexCustomerIdentifiers(tx, targetWorkspaceId, insertedCust, insertedAccs);
     }
 
     for (const c of snap.consents) {

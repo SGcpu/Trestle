@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { eq, and, desc, asc } from 'drizzle-orm';
 import { z } from 'zod';
-import { OpenSetuError, ERROR_CODES } from '@opensetu/shared';
+import { TrestleError, ERROR_CODES } from '@trestle/shared';
 import type { DbConnection } from '../../db/client.js';
 import { bureauProfiles, bureauPullLogs } from '../../db/schema.js';
 import {
@@ -14,6 +14,8 @@ import {
   type BureauEnquiry,
 } from './seed.js';
 import { observabilityHub } from '../observability/hub.js';
+import { resolveIdentity } from '../../world/identity-graph.js';
+import { onBureauReportPulled } from '../../world/causal-dag.js';
 
 const BureauReportRequestSchema = z.object({
   bureau: z.enum(['CIBIL', 'EXPERIAN', 'CRIF']).default('CIBIL'),
@@ -38,7 +40,7 @@ export function registerBureauRoutes(app: FastifyInstance, conn: DbConnection): 
     const body = BureauReportRequestSchema.parse(request.body);
 
     if (!body.consent) {
-      throw new OpenSetuError(
+      throw new TrestleError(
         400,
         ERROR_CODES.CONSENT_REQUIRED,
         'Explicit borrower consent object { purpose, consentText, consentTimestamp } is required for CIC bureau pull',
@@ -98,6 +100,21 @@ export function registerBureauRoutes(app: FastifyInstance, conn: DbConnection): 
       resourceId: reportId,
       status: `${body.bureau}:${profile.score}`,
     });
+
+    if (ws.worldMode !== 'CLASSIC_STUB') {
+      const idRes = await resolveIdentity(db, ws.id, 'PAN', pan);
+      if (idRes.tier === 'LIVE_ENTITY') {
+        await onBureauReportPulled(
+          db,
+          ws.id,
+          idRes.customer,
+          ws.name,
+          body.consent.purpose,
+          reportId,
+          ws.virtualNow,
+        );
+      }
+    }
 
     return reply.status(200).send(responsePayload);
   });

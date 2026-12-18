@@ -3,13 +3,14 @@ import type { FastifyInstance } from 'fastify';
 import QRCode from 'qrcode';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { OpenSetuError, ERROR_CODES, paiseToInrString } from '@opensetu/shared';
+import { TrestleError, ERROR_CODES, paiseToInrString } from '@trestle/shared';
 import type { DbConnection } from '../../db/client.js';
 import { digilockerRequests, reversePennyDrops, workspaces } from '../../db/schema.js';
 import { buildNpciUpiUri } from '../upi/routes.js';
 import { enqueueWebhook } from '../webhooks/service.js';
 import { observabilityHub } from '../observability/hub.js';
 import { jaroWinklerScore } from './routes.js';
+import { resolveIdentity } from '../../world/identity-graph.js';
 
 const VPA_REGEX = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z]{2,64}$/;
 
@@ -78,7 +79,7 @@ export function registerRpdAndDigilockerRoutes(app: FastifyInstance, conn: DbCon
     const payeeVpa = 'rpd@openupi';
     const upiUri = buildNpciUpiUri({
       pa: payeeVpa,
-      pn: 'OpenSetu RPD Verify',
+      pn: 'Trestle RPD Verify',
       tr: id,
       tn: 'Rs 1 Bank Account Verification',
       am: '1.00',
@@ -139,7 +140,7 @@ export function registerRpdAndDigilockerRoutes(app: FastifyInstance, conn: DbCon
       .limit(1);
 
     if (rows.length === 0) {
-      throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'Reverse Penny Drop request not found');
+      throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'Reverse Penny Drop request not found');
     }
     const r = rows[0];
     return {
@@ -160,7 +161,7 @@ export function registerRpdAndDigilockerRoutes(app: FastifyInstance, conn: DbCon
         .from(reversePennyDrops)
         .where(and(eq(reversePennyDrops.id, request.params.id), eq(reversePennyDrops.workspaceId, ws.id)))
         .limit(1);
-      if (rows.length === 0) throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'RPD not found');
+      if (rows.length === 0) throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'RPD not found');
 
       const format = (request.query.format || 'png').toLowerCase();
       if (format === 'svg') {
@@ -188,7 +189,7 @@ export function registerRpdAndDigilockerRoutes(app: FastifyInstance, conn: DbCon
       .from(reversePennyDrops)
       .where(and(eq(reversePennyDrops.id, request.params.id), eq(reversePennyDrops.workspaceId, ws.id)))
       .limit(1);
-    if (rows.length === 0) throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'RPD not found');
+    if (rows.length === 0) throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'RPD not found');
 
     const rpd = rows[0];
     const paymentUtr = `${Math.floor(100000000000 + Math.random() * 899999999999)}`;
@@ -242,7 +243,7 @@ export function registerRpdAndDigilockerRoutes(app: FastifyInstance, conn: DbCon
     const vpa = body.vpa.trim();
 
     if (!VPA_REGEX.test(vpa)) {
-      throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, 'Invalid VPA format');
+      throw new TrestleError(400, ERROR_CODES.VALIDATION_ERROR, 'Invalid VPA format');
     }
 
     const lower = vpa.toLowerCase();
@@ -261,6 +262,23 @@ export function registerRpdAndDigilockerRoutes(app: FastifyInstance, conn: DbCon
         bankName: 'HDFC Bank',
         ifsc: 'HDFC0000001',
       };
+    }
+
+    const ws = request.workspace!;
+    if (ws.worldMode !== 'CLASSIC_STUB') {
+      const res = await resolveIdentity(db, ws.id, 'VPA', vpa);
+      if (res.tier === 'LIVE_ENTITY') {
+        return {
+          vpa,
+          valid: true,
+          status: 'VALID',
+          isMerchant: false,
+          registeredName: res.customer.fullName.toUpperCase(),
+          bankName: res.account?.fipId?.replace('-FIP', ' Bank') || 'HDFC Bank',
+          ifsc: res.account?.ifscCode || 'HDFC0000001',
+          customerId: res.customer.id,
+        };
+      }
     }
 
     return {
@@ -327,7 +345,7 @@ export function registerRpdAndDigilockerRoutes(app: FastifyInstance, conn: DbCon
       .from(digilockerRequests)
       .where(and(eq(digilockerRequests.id, request.params.id), eq(digilockerRequests.workspaceId, ws.id)))
       .limit(1);
-    if (rows.length === 0) throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'DigiLocker request not found');
+    if (rows.length === 0) throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'DigiLocker request not found');
     return { request: rows[0] };
   });
 
@@ -345,7 +363,7 @@ export function registerRpdAndDigilockerRoutes(app: FastifyInstance, conn: DbCon
       .from(digilockerRequests)
       .where(and(eq(digilockerRequests.id, request.params.id), eq(digilockerRequests.workspaceId, ws.id)))
       .limit(1);
-    if (rows.length === 0) throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'DigiLocker request not found');
+    if (rows.length === 0) throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'DigiLocker request not found');
     const dl = rows[0];
 
     if (body.action === 'REJECT') {
@@ -358,7 +376,7 @@ export function registerRpdAndDigilockerRoutes(app: FastifyInstance, conn: DbCon
     }
 
     if (body.otp !== '123456') {
-      throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, 'Invalid sandbox OTP (expected 123456)');
+      throw new TrestleError(400, ERROR_CODES.VALIDATION_ERROR, 'Invalid sandbox OTP (expected 123456)');
     }
 
     const docs: Record<string, unknown> = {};

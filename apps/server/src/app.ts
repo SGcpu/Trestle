@@ -9,7 +9,7 @@ import rawBody from 'fastify-raw-body';
 import multipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
 import { ZodError } from 'zod';
-import { buildErrorEnvelope, OpenSetuError, ERROR_CODES } from '@opensetu/shared';
+import { buildErrorEnvelope, TrestleError, ERROR_CODES } from '@trestle/shared';
 import { createDbConnection, type DbConnection } from './db/client.js';
 import { runMigrations } from './db/migrate.js';
 import { seedDatabase } from './db/seed.js';
@@ -33,6 +33,9 @@ import { registerPayoutRoutes } from './modules/payouts/routes.js';
 import { processPayouts } from './modules/payouts/worker.js';
 import { registerEnachRoutes } from './modules/enach/routes.js';
 import { registerBureauRoutes } from './modules/bureau/routes.js';
+import { registerWorldRoutes } from './world/routes.js';
+import { registerLlmsRoute } from './mcp/llms.js';
+import { registerMcpHttpRoutes } from './mcp/http.js';
 import { importWorkspaceSnapshot } from './modules/snapshots/service.js';
 import { DEFAULT_WORKSPACE_ID } from './db/seed.js';
 import { extractResourceId, inferRailFromPath, observabilityHub } from './modules/observability/hub.js';
@@ -99,11 +102,11 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltApp>
       'x-product-instance-id',
       'Idempotency-Key',
       'x-jws-signature',
-      'x-opensetu-crypto-mode',
-      'x-opensetu-console',
+      'x-trestle-crypto-mode',
+      'x-trestle-console',
     ],
     exposedHeaders: [
-      'x-opensetu-trace-id',
+      'x-trestle-trace-id',
       'x-idempotent-replayed',
       'x-idempotency-replayed',
     ],
@@ -170,12 +173,12 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltApp>
       isBrowserAsset &&
       !request.headers.authorization &&
       !request.headers['x-client-id'] &&
-      !request.headers['x-opensetu-console']
+      !request.headers['x-trestle-console']
     ) {
-      request.headers['x-opensetu-console'] = '1';
+      request.headers['x-trestle-console'] = '1';
       const qWs = (request.query as { workspaceId?: string }).workspaceId;
       if (qWs) {
-        request.headers['x-opensetu-workspace-id'] = qWs;
+        request.headers['x-trestle-workspace-id'] = qWs;
       }
     }
 
@@ -195,7 +198,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltApp>
   });
 
   app.addHook('onSend', async (request, reply, payload) => {
-    reply.header('x-opensetu-trace-id', request.traceId);
+    reply.header('x-trestle-trace-id', request.traceId);
 
     if (
       request.workspace &&
@@ -259,7 +262,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltApp>
         }
       }
 
-      const source = request.headers['x-opensetu-console'] === '1' ? 'CONSOLE_UI' : 'EXTERNAL_APP';
+      const source = request.headers['x-trestle-console'] === '1' ? 'CONSOLE_UI' : 'EXTERNAL_APP';
       const logEntry = {
         id: `req_${crypto.randomBytes(8).toString('hex')}`,
         workspaceId: request.workspace?.id || 'dev_sandbox_01',
@@ -302,7 +305,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltApp>
   app.setErrorHandler((error, request, reply) => {
     const traceId = request.traceId || `trc_${crypto.randomBytes(8).toString('hex')}`;
 
-    if (error instanceof OpenSetuError) {
+    if (error instanceof TrestleError) {
       return reply
         .status(error.statusCode)
         .send(buildErrorEnvelope(error.code, error.message, traceId, error.details));
@@ -361,7 +364,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltApp>
     }
     return {
       status: 'ok',
-      service: 'opensetu',
+      service: 'trestle',
       driver: conn.driver,
       lanIp,
       timestamp: new Date().toISOString(),
@@ -392,6 +395,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltApp>
   registerPayoutRoutes(app, conn);
   registerEnachRoutes(app, conn);
   registerBureauRoutes(app, conn);
+  registerWorldRoutes(app, conn);
+  registerLlmsRoute(app);
+  registerMcpHttpRoutes(app, conn);
   registerDxRoutes(app);
 
   if (options.mountFrontend) {
@@ -422,7 +428,11 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltApp>
       const { createServer: createViteServer } = await import('vite');
       const vite = await createViteServer({
         root: webRoot,
-        server: { middlewareMode: true },
+        server: {
+          middlewareMode: true,
+          hmr: { server: app.server },
+          watch: { ignored: ['**/dist/**', '**/node_modules/**'] },
+        },
         appType: 'spa',
       });
       app.addHook('onClose', async () => {

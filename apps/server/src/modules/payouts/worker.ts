@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { eq, asc, and, inArray, sql } from 'drizzle-orm';
-import { paiseToInrString, OpenSetuError, ERROR_CODES } from '@opensetu/shared';
+import { paiseToInrString, TrestleError, ERROR_CODES } from '@trestle/shared';
 import type { AppDatabase, DbConnection } from '../../db/client.js';
 import {
   payoutTreasuryAccounts,
@@ -10,6 +10,9 @@ import {
 } from '../../db/schema.js';
 import { enqueueWebhook } from '../webhooks/service.js';
 import { observabilityHub } from '../observability/hub.js';
+import { resolveIdentity } from '../../world/identity-graph.js';
+import { executeTransfer } from '../../world/clearing-house.js';
+import { onLoanPayoutProcessed, onLoanPayoutReversed } from '../../world/causal-dag.js';
 
 export function generateUtr(mode: string): string {
   const digits = (len: number) => {
@@ -170,10 +173,10 @@ export async function reversePayoutById(
     .limit(1);
 
   if (!existing) {
-    throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, `Payout ${payoutId} not found`);
+    throw new TrestleError(404, ERROR_CODES.NOT_FOUND, `Payout ${payoutId} not found`);
   }
   if (existing.status !== 'PROCESSED') {
-    throw new OpenSetuError(
+    throw new TrestleError(
       409,
       ERROR_CODES.VALIDATION_ERROR,
       `Only PROCESSED payouts can be reversed (current status: ${existing.status})`,
@@ -207,7 +210,7 @@ export async function reversePayoutById(
   });
 
   if (!updated) {
-    throw new OpenSetuError(409, ERROR_CODES.VALIDATION_ERROR, 'Payout could not be reversed');
+    throw new TrestleError(409, ERROR_CODES.VALIDATION_ERROR, 'Payout could not be reversed');
   }
 
   observabilityHub.emitEvent('object.transition', {
@@ -223,6 +226,40 @@ export async function reversePayoutById(
     .limit(1);
 
   if (ws) {
+    if (ws.worldMode !== 'CLASSIC_STUB') {
+      const [fa] = await db
+        .select()
+        .from(payoutFundAccounts)
+        .where(eq(payoutFundAccounts.id, updated.fundAccountId))
+        .limit(1);
+      if (fa) {
+        const res =
+          fa.accountType === 'bank_account' && fa.bankAccountNumber && fa.bankIfsc
+            ? await resolveIdentity(db, workspaceId, 'ACCOUNT_IFSC', `${fa.bankAccountNumber}:${fa.bankIfsc}`)
+            : fa.accountType === 'vpa' && fa.vpaAddress
+              ? await resolveIdentity(db, workspaceId, 'VPA', fa.vpaAddress)
+              : ({ tier: 'FALLBACK' } as const);
+        if (res.tier === 'LIVE_ENTITY' && res.account) {
+          // Debit beneficiary's persona account back on reversal
+          await executeTransfer(db, {
+            workspaceId,
+            rail: updated.mode as 'IMPS' | 'NEFT' | 'RTGS' | 'UPI',
+            utr: updated.utr || generateUtr(updated.mode),
+            source: { type: 'MOCK_ACCOUNT', accountId: res.account.id },
+            destination: { type: 'EXTERNAL_WORLD', label: 'Payout Treasury Reversal' },
+            amountPaise: updated.amountPaise,
+            enforceBalance: false,
+            narrationDebit: `${updated.mode}/REV/${updated.utr || updated.id}/BANK REVERSAL`,
+            narrationCredit: `TREASURY/REV/${updated.id}`,
+            relatedObjectId: updated.id,
+          });
+          if (updated.purpose === 'loan_disbursal') {
+            await onLoanPayoutReversed(db, workspaceId, res.customer, updated, ws.virtualNow);
+          }
+        }
+      }
+    }
+
     await enqueueWebhook(db, ws, 'PAYOUT_REVERSED', {
       payoutId: updated.id,
       utr: updated.utr,
@@ -351,6 +388,32 @@ export async function processPayouts(conn: DbConnection): Promise<void> {
       });
 
       if (ws) {
+        if (ws.worldMode !== 'CLASSIC_STUB' && fa) {
+          const res =
+            fa.accountType === 'bank_account' && fa.bankAccountNumber && fa.bankIfsc
+              ? await resolveIdentity(db, p.workspaceId, 'ACCOUNT_IFSC', `${fa.bankAccountNumber}:${fa.bankIfsc}`)
+              : fa.accountType === 'vpa' && fa.vpaAddress
+                ? await resolveIdentity(db, p.workspaceId, 'VPA', fa.vpaAddress)
+                : ({ tier: 'FALLBACK' } as const);
+
+          if (res.tier === 'LIVE_ENTITY' && res.account) {
+            await executeTransfer(db, {
+              workspaceId: p.workspaceId,
+              rail: p.mode as 'IMPS' | 'NEFT' | 'RTGS' | 'UPI',
+              utr,
+              source: { type: 'EXTERNAL_WORLD', label: 'Payout Treasury' },
+              destination: { type: 'MOCK_ACCOUNT', accountId: res.account.id },
+              amountPaise: p.amountPaise,
+              narrationDebit: `TREASURY/${p.mode}/${utr}`,
+              narrationCredit: `${p.mode}/CR/${utr}/${p.purpose.toUpperCase()}/${p.narration || p.id}`,
+              relatedObjectId: p.id,
+            });
+            if (p.purpose === 'loan_disbursal') {
+              await onLoanPayoutProcessed(db, p.workspaceId, res.customer, p, ws.virtualNow);
+            }
+          }
+        }
+
         await enqueueWebhook(db, ws, 'PAYOUT_PROCESSED', {
           payoutId: p.id,
           mode: p.mode,

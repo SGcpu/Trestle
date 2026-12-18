@@ -27,7 +27,7 @@ export function buildErrorEnvelope(
   };
 }
 
-export class OpenSetuError extends Error {
+export class TrestleError extends Error {
   public readonly statusCode: number;
   public readonly code: string;
   public readonly details?: Record<string, unknown>;
@@ -39,7 +39,7 @@ export class OpenSetuError extends Error {
     details?: Record<string, unknown>,
   ) {
     super(message);
-    this.name = 'OpenSetuError';
+    this.name = 'TrestleError';
     this.statusCode = statusCode;
     this.code = code;
     this.details = details;

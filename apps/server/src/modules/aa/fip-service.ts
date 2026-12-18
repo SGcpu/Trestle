@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { asc, eq } from 'drizzle-orm';
-import { OpenSetuError, ERROR_CODES, paiseToInrString, inrStringToPaise } from '@opensetu/shared';
+import { TrestleError, ERROR_CODES, paiseToInrString, inrStringToPaise } from '@trestle/shared';
 import type { AppDatabase } from '../../db/client.js';
 import {
   fipInstitutions,
@@ -176,7 +176,7 @@ export async function injectTransactionAndRebalance(
     .limit(1);
 
   if (accRows.length === 0) {
-    throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, `Account ${params.accountId} not found`);
+    throw new TrestleError(404, ERROR_CODES.NOT_FOUND, `Account ${params.accountId} not found`);
   }
   const account = accRows[0];
 
@@ -187,12 +187,12 @@ export async function injectTransactionAndRebalance(
       .where(eq(mockCustomers.id, account.customerId))
       .limit(1);
     if (custRows.length === 0 || custRows[0].workspaceId !== params.workspaceId) {
-      throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, `Account ${params.accountId} not found in workspace`);
+      throw new TrestleError(404, ERROR_CODES.NOT_FOUND, `Account ${params.accountId} not found in workspace`);
     }
   }
   const amountPaise = inrStringToPaise(params.amountInr);
   if (amountPaise <= 0n) {
-    throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, 'Transaction amount must be positive');
+    throw new TrestleError(400, ERROR_CODES.VALIDATION_ERROR, 'Transaction amount must be positive');
   }
 
   const ts = params.txnTimestamp ? new Date(params.txnTimestamp) : new Date();
@@ -262,7 +262,7 @@ export async function updateFipInstitution(
     .returning();
 
   if (!updated) {
-    throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, `FIP institution ${fipId} not found`);
+    throw new TrestleError(404, ERROR_CODES.NOT_FOUND, `FIP institution ${fipId} not found`);
   }
   return updated;
 }

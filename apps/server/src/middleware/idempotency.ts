@@ -1,6 +1,6 @@
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import { and, eq } from 'drizzle-orm';
-import { OpenSetuError, ERROR_CODES } from '@opensetu/shared';
+import { TrestleError, ERROR_CODES } from '@trestle/shared';
 import type { AppDatabase } from '../db/client.js';
 import { idempotencyKeys } from '../db/schema.js';
 import { sha256Hex } from '../db/seed.js';
@@ -85,7 +85,7 @@ export async function checkIdempotency(
     record.httpMethod !== request.method ||
     record.requestPath !== request.url
   ) {
-    throw new OpenSetuError(
+    throw new TrestleError(
       409,
       ERROR_CODES.IDEMPOTENCY_KEY_CONFLICT,
       'Idempotency-Key already used with a different request method, path, or body.',
@@ -93,7 +93,7 @@ export async function checkIdempotency(
   }
 
   if (record.status === 'IN_FLIGHT') {
-    throw new OpenSetuError(
+    throw new TrestleError(
       409,
       ERROR_CODES.IDEMPOTENCY_IN_PROGRESS,
       'A request with this Idempotency-Key is currently in progress.',

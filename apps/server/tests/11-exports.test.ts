@@ -30,7 +30,7 @@ describe('Phase G3 — Postman & Bruno Collection Exports', () => {
       headers: authHeaders,
     });
     expect(res.statusCode).toBe(200);
-    expect(res.headers['content-disposition']).toContain('opensetu-dev_sandbox_01.postman_collection.json');
+    expect(res.headers['content-disposition']).toContain('trestle-dev_sandbox_01.postman_collection.json');
 
     const col = res.json();
     expect(col.info.schema).toBe('https://schema.getpostman.com/json/collection/v2.1.0/collection.json');
@@ -46,7 +46,7 @@ describe('Phase G3 — Postman & Bruno Collection Exports', () => {
     const projRes = await built.app.inject({
       method: 'POST',
       url: '/api/v2/projects',
-      headers: { 'x-opensetu-console': '1' },
+      headers: { 'x-trestle-console': '1' },
       payload: { name: 'Export Test Project' },
     });
     const { project, clientSecret } = projRes.json();
@@ -61,7 +61,7 @@ describe('Phase G3 — Postman & Bruno Collection Exports', () => {
       },
     });
     expect(res.statusCode).toBe(200);
-    expect(res.headers['content-disposition']).toContain(`opensetu-${project.id}.bruno.json`);
+    expect(res.headers['content-disposition']).toContain(`trestle-${project.id}.bruno.json`);
 
     const bruno = res.json();
     expect(bruno.version).toBe('1');

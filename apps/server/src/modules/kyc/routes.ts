@@ -9,12 +9,14 @@ import {
   PanVerifySchema,
   BankAccountVerifySchema,
   GstinVerifySchema,
-  OpenSetuError,
+  TrestleError,
   ERROR_CODES,
-} from '@opensetu/shared';
+} from '@trestle/shared';
 import type { DbConnection } from '../../db/client.js';
 import { esignRequests, ifscDirectory } from '../../db/schema.js';
 import { enqueueWebhook } from '../webhooks/service.js';
+import { resolveIdentity } from '../../world/identity-graph.js';
+import { executeTransfer } from '../../world/clearing-house.js';
 
 const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
 const GSTIN_REGEX = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
@@ -80,11 +82,53 @@ export function registerKycRoutes(app: FastifyInstance, conn: DbConnection): voi
 
   // --- PAN Verification ---
   app.post('/api/v2/verify/pan', async (request) => {
+    const ws = request.workspace!;
     const body = PanVerifySchema.parse(request.body);
     const pan = body.pan.trim().toUpperCase();
 
     if (!PAN_REGEX.test(pan)) {
-      throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, 'Invalid PAN format (expected AAAAA9999A)');
+      throw new TrestleError(400, ERROR_CODES.VALIDATION_ERROR, 'Invalid PAN format (expected AAAAA9999A)');
+    }
+
+    if (ws.worldMode !== 'CLASSIC_STUB') {
+      const res = await resolveIdentity(db, ws.id, 'PAN', pan);
+      if (res.tier === 'MAGIC_FAULT') {
+        if (res.code === 'INVALID_OR_DEACTIVATED') {
+          return {
+            pan,
+            valid: false,
+            status: 'INVALID_OR_DEACTIVATED',
+            aadhaarSeedingStatus: false,
+          };
+        }
+        if (res.code === 'NAME_MISMATCH_TEST') {
+          const registeredName = 'VIKRAMADITYA SHARMA';
+          return {
+            pan,
+            valid: true,
+            status: 'VALID',
+            registeredName,
+            category: 'Individual',
+            aadhaarSeedingStatus: true,
+            nameMatchScore: body.name ? jaroWinklerScore(body.name, registeredName) : 100,
+          };
+        }
+      } else if (res.tier === 'LIVE_ENTITY') {
+        const registeredName = res.customer.fullName.toUpperCase();
+        const gstAcc = res.allAccounts.find((a) => a.fiType === 'GST');
+        const gstin = (gstAcc?.metadataJson as Record<string, unknown> | undefined)?.gstin;
+        return {
+          pan,
+          valid: true,
+          status: 'VALID',
+          registeredName,
+          category: pan[3] === 'C' ? 'Company' : 'Individual',
+          aadhaarSeedingStatus: true,
+          nameMatchScore: body.name ? jaroWinklerScore(body.name, registeredName) : 100,
+          customerId: res.customer.id,
+          ...(typeof gstin === 'string' ? { linkedGstin: gstin } : {}),
+        };
+      }
     }
 
     if (/^[A-Z]{5}0000[A-Z]$/.test(pan)) {
@@ -123,6 +167,7 @@ export function registerKycRoutes(app: FastifyInstance, conn: DbConnection): voi
 
   // --- Bank Account Penny-Drop ---
   app.post('/api/v2/verify/bank-account', async (request) => {
+    const ws = request.workspace!;
     const body = BankAccountVerifySchema.parse(request.body);
     const ifsc = body.ifsc.trim().toUpperCase();
     const acc = body.accountNumber.trim();
@@ -134,12 +179,12 @@ export function registerKycRoutes(app: FastifyInstance, conn: DbConnection): voi
       .limit(1);
 
     if (ifscRows.length === 0) {
-      throw new OpenSetuError(400, ERROR_CODES.INVALID_IFSC, `IFSC code ${ifsc} not found in offline directory`);
+      throw new TrestleError(400, ERROR_CODES.INVALID_IFSC, `IFSC code ${ifsc} not found in offline directory`);
     }
     const bank = ifscRows[0];
 
     if (acc.endsWith('9999')) {
-      throw new OpenSetuError(
+      throw new TrestleError(
         504,
         ERROR_CODES.BENE_BANK_TIMEOUT,
         'Beneficiary bank did not respond in time for penny-drop verification.',
@@ -156,8 +201,29 @@ export function registerKycRoutes(app: FastifyInstance, conn: DbConnection): voi
       };
     }
 
-    const beneficiaryName = body.name ? body.name.trim().toUpperCase() : 'AARAV DESHMUKH';
     const utr = `${Math.floor(100000000000 + Math.random() * 899999999999)}`;
+
+    let beneficiaryName = body.name ? body.name.trim().toUpperCase() : 'AARAV DESHMUKH';
+    let resolvedCustomerId: string | undefined;
+    if (ws.worldMode !== 'CLASSIC_STUB') {
+      const res = await resolveIdentity(db, ws.id, 'ACCOUNT_IFSC', `${acc}:${ifsc}`);
+      if (res.tier === 'LIVE_ENTITY') {
+        beneficiaryName = res.customer.fullName.toUpperCase();
+        resolvedCustomerId = res.customer.id;
+        if (res.account) {
+          await executeTransfer(db, {
+            workspaceId: ws.id,
+            rail: 'PENNY_DROP',
+            utr,
+            source: { type: 'EXTERNAL_WORLD', label: 'Penny Drop Verifier' },
+            destination: { type: 'MOCK_ACCOUNT', accountId: res.account.id },
+            amountPaise: 100n,
+            narrationDebit: `PENNY_DROP/${utr}`,
+            narrationCredit: `IMPS/CR/${utr}/TRESTLE PENNY DROP VERIFY`,
+          });
+        }
+      }
+    }
 
     return {
       valid: true,
@@ -170,6 +236,7 @@ export function registerKycRoutes(app: FastifyInstance, conn: DbConnection): voi
       nameMatchScore: body.name ? jaroWinklerScore(body.name, beneficiaryName) : 100,
       amountDeposited: '1.00',
       utr,
+      ...(resolvedCustomerId ? { customerId: resolvedCustomerId } : {}),
     };
   });
 
@@ -179,7 +246,7 @@ export function registerKycRoutes(app: FastifyInstance, conn: DbConnection): voi
     const gstin = body.gstin.trim().toUpperCase();
 
     if (!GSTIN_REGEX.test(gstin)) {
-      throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, 'Invalid 15-character GSTIN format');
+      throw new TrestleError(400, ERROR_CODES.VALIDATION_ERROR, 'Invalid 15-character GSTIN format');
     }
 
     if (gstin.endsWith('Z0')) {
@@ -195,8 +262,8 @@ export function registerKycRoutes(app: FastifyInstance, conn: DbConnection): voi
       gstin,
       valid: true,
       status: 'ACTIVE',
-      legalName: 'OPENSETU TECH SOLUTIONS PRIVATE LIMITED',
-      tradeName: 'OpenSetu Technologies',
+      legalName: 'TRESTLE TECH SOLUTIONS PRIVATE LIMITED',
+      tradeName: 'Trestle Technologies',
       constitutionOfBusiness: 'Private Limited Company',
       stateCode: gstin.slice(0, 2),
     };
@@ -212,7 +279,7 @@ export function registerKycRoutes(app: FastifyInstance, conn: DbConnection): voi
       .limit(1);
 
     if (rows.length === 0) {
-      throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, `IFSC ${code} not found`);
+      throw new TrestleError(404, ERROR_CODES.NOT_FOUND, `IFSC ${code} not found`);
     }
     return { ifsc: rows[0] };
   });
@@ -252,13 +319,13 @@ export function registerKycRoutes(app: FastifyInstance, conn: DbConnection): voi
     }
 
     if (!signerName) {
-      throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, 'signerName is required');
+      throw new TrestleError(400, ERROR_CODES.VALIDATION_ERROR, 'signerName is required');
     }
     if (!pdfBuffer || pdfBuffer.length === 0 || pdfBuffer.length > 10 * 1024 * 1024) {
-      throw new OpenSetuError(400, ERROR_CODES.INVALID_PDF, 'PDF must be between 1 byte and 10 MB');
+      throw new TrestleError(400, ERROR_CODES.INVALID_PDF, 'PDF must be between 1 byte and 10 MB');
     }
     if (pdfBuffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
-      throw new OpenSetuError(400, ERROR_CODES.INVALID_PDF, 'Uploaded file is not a valid PDF (%PDF- header missing)');
+      throw new TrestleError(400, ERROR_CODES.INVALID_PDF, 'Uploaded file is not a valid PDF (%PDF- header missing)');
     }
 
     const id = `esg_${crypto.randomBytes(10).toString('hex')}`;
@@ -308,7 +375,7 @@ export function registerKycRoutes(app: FastifyInstance, conn: DbConnection): voi
       .from(esignRequests)
       .where(and(eq(esignRequests.id, request.params.id), eq(esignRequests.workspaceId, ws.id)))
       .limit(1);
-    if (rows.length === 0) throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'eSign request not found');
+    if (rows.length === 0) throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'eSign request not found');
     return { request: rows[0] };
   });
 
@@ -319,7 +386,7 @@ export function registerKycRoutes(app: FastifyInstance, conn: DbConnection): voi
       .from(esignRequests)
       .where(and(eq(esignRequests.id, request.params.id), eq(esignRequests.workspaceId, ws.id)))
       .limit(1);
-    if (rows.length === 0) throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'eSign request not found');
+    if (rows.length === 0) throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'eSign request not found');
     const bytes = fs.readFileSync(rows[0].sourcePdfPath);
     return reply.type('application/pdf').send(bytes);
   });
@@ -340,7 +407,7 @@ export function registerKycRoutes(app: FastifyInstance, conn: DbConnection): voi
       .where(and(eq(esignRequests.id, request.params.id), eq(esignRequests.workspaceId, ws.id)))
       .limit(1);
 
-    if (rows.length === 0) throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'eSign request not found');
+    if (rows.length === 0) throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'eSign request not found');
     const reqRow = rows[0];
 
     if (body.action === 'REJECT') {
@@ -353,7 +420,7 @@ export function registerKycRoutes(app: FastifyInstance, conn: DbConnection): voi
     }
 
     if (body.otp !== '123456') {
-      throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, 'Invalid sandbox OTP (expected 123456)');
+      throw new TrestleError(400, ERROR_CODES.VALIDATION_ERROR, 'Invalid sandbox OTP (expected 123456)');
     }
 
     const sourceBytes = fs.readFileSync(reqRow.sourcePdfPath);
@@ -375,7 +442,7 @@ export function registerKycRoutes(app: FastifyInstance, conn: DbConnection): voi
       color: rgb(0.96, 0.98, 1),
     });
 
-    page.drawText('OpenSetu Simulated eSign Audit Certificate & Signature Block', {
+    page.drawText('Trestle Simulated eSign Audit Certificate & Signature Block', {
       x: 56,
       y: 755,
       size: 14,
@@ -441,7 +508,7 @@ export function registerKycRoutes(app: FastifyInstance, conn: DbConnection): voi
       .limit(1);
 
     if (rows.length === 0 || !rows[0].signedPdfPath) {
-      throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'Signed PDF not available');
+      throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'Signed PDF not available');
     }
     const bytes = fs.readFileSync(rows[0].signedPdfPath);
     return reply

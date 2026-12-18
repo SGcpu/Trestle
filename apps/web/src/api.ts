@@ -1,4 +1,4 @@
-export const ACTIVE_PROJECT_STORAGE_KEY = 'opensetu-active-project';
+export const ACTIVE_PROJECT_STORAGE_KEY = 'trestle-active-project';
 
 export function getActiveProjectId(): string {
   return localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY) || 'dev_sandbox_01';
@@ -13,8 +13,8 @@ export async function apiFetch<T = unknown>(
   options: RequestInit = {},
 ): Promise<T> {
   const headers = new Headers(options.headers);
-  headers.set('x-opensetu-console', '1');
-  headers.set('x-opensetu-workspace-id', getActiveProjectId());
+  headers.set('x-trestle-console', '1');
+  headers.set('x-trestle-workspace-id', getActiveProjectId());
   if (options.body && typeof options.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }

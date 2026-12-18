@@ -573,6 +573,67 @@ CREATE TABLE IF NOT EXISTS bureau_pull_logs (
   response_json JSONB NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE workspaces
+  ADD COLUMN IF NOT EXISTS world_mode TEXT NOT NULL DEFAULT 'CONNECTED' CHECK (world_mode IN ('CONNECTED', 'CLASSIC_STUB')),
+  ADD COLUMN IF NOT EXISTS virtual_now TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+ALTER TABLE mock_customers
+  ADD COLUMN IF NOT EXISTS primary_vpa TEXT,
+  ADD COLUMN IF NOT EXISTS dna_profile_json JSONB;
+
+CREATE TABLE IF NOT EXISTS entity_identifiers (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  customer_id TEXT NOT NULL REFERENCES mock_customers(id) ON DELETE CASCADE,
+  account_id TEXT REFERENCES mock_accounts(id) ON DELETE SET NULL,
+  identifier_type TEXT NOT NULL CHECK (
+    identifier_type IN ('PAN', 'MOBILE', 'VUA', 'VPA', 'ACCOUNT_IFSC', 'GSTIN', 'PRAN')
+  ),
+  normalized_value TEXT NOT NULL,
+  is_primary BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (workspace_id, identifier_type, normalized_value)
+);
+CREATE INDEX IF NOT EXISTS idx_entity_id_lookup
+  ON entity_identifiers (workspace_id, identifier_type, normalized_value);
+CREATE INDEX IF NOT EXISTS idx_entity_id_customer
+  ON entity_identifiers (workspace_id, customer_id);
+
+CREATE TABLE IF NOT EXISTS clearing_transfers (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  rail TEXT NOT NULL CHECK (rail IN ('UPI', 'IMPS', 'NEFT', 'RTGS', 'ENACH', 'BBPS', 'PENNY_DROP', 'RPD', 'REFUND', 'SALARY', 'SIP', 'FEE')),
+  utr TEXT NOT NULL,
+  source_type TEXT NOT NULL CHECK (source_type IN ('MOCK_ACCOUNT', 'TREASURY', 'EXTERNAL_WORLD')),
+  source_account_id TEXT REFERENCES mock_accounts(id) ON DELETE SET NULL,
+  dest_type TEXT NOT NULL CHECK (dest_type IN ('MOCK_ACCOUNT', 'TREASURY', 'EXTERNAL_WORLD')),
+  dest_account_id TEXT REFERENCES mock_accounts(id) ON DELETE SET NULL,
+  amount_paise BIGINT NOT NULL CHECK (amount_paise > 0),
+  fee_paise BIGINT NOT NULL DEFAULT 0,
+  status TEXT NOT NULL CHECK (status IN ('CLEARED', 'FAILED', 'REVERSED')),
+  failure_code TEXT,
+  failure_reason TEXT,
+  narration TEXT NOT NULL,
+  related_object_id TEXT,
+  effective_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_clearing_workspace_time
+  ON clearing_transfers (workspace_id, effective_at DESC);
+
+CREATE TABLE IF NOT EXISTS world_causal_events (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  customer_id TEXT REFERENCES mock_customers(id) ON DELETE CASCADE,
+  trigger_event TEXT NOT NULL,
+  source_object_id TEXT,
+  side_effects_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+  effective_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_world_causal_customer
+  ON world_causal_events (workspace_id, customer_id, effective_at DESC);
 `;
 
 export async function runMigrations(conn: DbConnection): Promise<void> {

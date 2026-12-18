@@ -90,7 +90,7 @@ function paiseToInr(p: string) {
 }
 
 export function BureauPage() {
-  const { inspectObject } = useWorkbench();
+  const { inspectObject, activeProjectId } = useWorkbench();
   const [profiles, setProfiles] = useState<BureauProfile[]>([]);
   const [bureau, setBureau] = useState<'CIBIL' | 'EXPERIAN' | 'CRIF'>('CIBIL');
   const [panInput, setPanInput] = useState('ABCPD1234E');
@@ -140,7 +140,7 @@ export function BureauPage() {
   useEffect(() => {
     loadProfiles();
     pullReport('ABCPD1234E', 'CIBIL');
-  }, []);
+  }, [activeProjectId]);
 
   async function handleOverride(e: React.FormEvent) {
     e.preventDefault();

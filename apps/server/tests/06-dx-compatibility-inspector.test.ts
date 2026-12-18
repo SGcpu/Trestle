@@ -48,15 +48,15 @@ describe('Phase A — DX Compatibility, OpenAPI, Setu Aliases & Inspector', () =
 
     const tsSdk = await built.app.inject({ method: 'GET', url: '/api/v2/sdk/typescript', headers: authHeaders });
     expect(tsSdk.statusCode).toBe(200);
-    expect(tsSdk.body).toContain('export class OpenSetuClient');
+    expect(tsSdk.body).toContain('export class TrestleClient');
 
     const pySdk = await built.app.inject({ method: 'GET', url: '/api/v2/sdk/python', headers: authHeaders });
     expect(pySdk.statusCode).toBe(200);
-    expect(pySdk.body).toContain('class OpenSetuClient:');
+    expect(pySdk.body).toContain('class TrestleClient:');
 
     const envSdk = await built.app.inject({ method: 'GET', url: '/api/v2/sdk/env', headers: authHeaders });
     expect(envSdk.statusCode).toBe(200);
-    expect(envSdk.body).toContain('OPENSETU_CLIENT_ID=');
+    expect(envSdk.body).toContain('TRESTLE_CLIENT_ID=');
   });
 
   it('supports Setu compatibility aliases, logs API traffic, and serves Unified Object Inspector', async () => {
@@ -76,7 +76,7 @@ describe('Phase A — DX Compatibility, OpenAPI, Setu Aliases & Inspector', () =
       },
     });
     expect(cRes.statusCode).toBe(201);
-    expect(cRes.headers['x-opensetu-trace-id']).toMatch(/^trc_/);
+    expect(cRes.headers['x-trestle-trace-id']).toMatch(/^trc_/);
     const consentId = cRes.json().id;
 
     const cGet = await built.app.inject({

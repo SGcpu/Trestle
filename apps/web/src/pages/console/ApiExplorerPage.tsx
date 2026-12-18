@@ -85,7 +85,7 @@ export function ApiExplorerPage() {
 
   function copyCurl() {
     if (!selected) return;
-    const cmd = `curl -X ${selected.method} "http://localhost:4000${pathInput}" \\\n  -H "x-client-id: cli_opensetu_dev_01" \\\n  -H "x-client-secret: sec_opensetu_dev_secret_01" \\\n  -H "x-product-instance-id: pi_opensetu_dev_01"${
+    const cmd = `curl -X ${selected.method} "http://localhost:4000${pathInput}" \\\n  -H "x-client-id: cli_trestle_dev_01" \\\n  -H "x-client-secret: sec_trestle_dev_secret_01" \\\n  -H "x-product-instance-id: pi_trestle_dev_01"${
       selected.method !== 'GET' ? ` \\\n  -H "Content-Type: application/json" \\\n  -d '${bodyInput.replace(/\n/g, ' ')}'` : ''
     }`;
     navigator.clipboard.writeText(cmd);

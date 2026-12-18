@@ -9,13 +9,13 @@ import { Reveal } from '../motion/Reveal';
 const SNIPPETS: Record<string, { label: string; code: string }> = {
   ts: {
     label: 'TypeScript',
-    code: `import { OpenSetuClient } from './opensetu-client';
+    code: `import { TrestleClient } from './trestle-client';
 
-const client = new OpenSetuClient({
+const client = new TrestleClient({
   baseUrl: 'http://localhost:4000',
-  clientId: 'cli_opensetu_dev_01',
-  clientSecret: 'sec_opensetu_dev_secret_01',
-  productInstanceId: 'pi_opensetu_dev_01',
+  clientId: 'cli_trestle_dev_01',
+  clientSecret: 'sec_trestle_dev_secret_01',
+  productInstanceId: 'pi_trestle_dev_01',
 });
 
 const consent = await client.createConsent({
@@ -27,9 +27,9 @@ const consent = await client.createConsent({
   },
   py: {
     label: 'Python',
-    code: `from opensetu_client import OpenSetuClient
+    code: `from trestle_client import TrestleClient
 
-client = OpenSetuClient(base_url="http://localhost:4000")
+client = TrestleClient(base_url="http://localhost:4000")
 
 rpd = client.initiate_reverse_penny_drop(expected_name="Aarav Deshmukh")
 print("Open checkout:", rpd["hostedUrl"])`,
@@ -38,9 +38,9 @@ print("Open checkout:", rpd["hostedUrl"])`,
     label: 'cURL',
     code: `curl -X POST http://localhost:4000/api/v2/payments/qr \\
   -H "Content-Type: application/json" \\
-  -H "x-client-id: cli_opensetu_dev_01" \\
-  -H "x-client-secret: sec_opensetu_dev_secret_01" \\
-  -H "x-product-instance-id: pi_opensetu_dev_01" \\
+  -H "x-client-id: cli_trestle_dev_01" \\
+  -H "x-client-secret: sec_trestle_dev_secret_01" \\
+  -H "x-product-instance-id: pi_trestle_dev_01" \\
   -d '{"payeeVpa":"merchant@openupi","payeeName":"Trestle Store","amount":"499.00"}'`,
   },
   postman: {
@@ -58,11 +58,11 @@ POST http://localhost:4000/api/verify/ban/reverse`,
   },
   env: {
     label: '.env',
-    code: `OPENSETU_BASE_URL=http://localhost:4000
-OPENSETU_CLIENT_ID=cli_opensetu_dev_01
-OPENSETU_CLIENT_SECRET=sec_opensetu_dev_secret_01
-OPENSETU_PRODUCT_INSTANCE_ID=pi_opensetu_dev_01
-OPENSETU_WEBHOOK_SECRET=whsec_opensetu_dev_01`,
+    code: `TRESTLE_BASE_URL=http://localhost:4000
+TRESTLE_CLIENT_ID=cli_trestle_dev_01
+TRESTLE_CLIENT_SECRET=sec_trestle_dev_secret_01
+TRESTLE_PRODUCT_INSTANCE_ID=pi_trestle_dev_01
+TRESTLE_WEBHOOK_SECRET=whsec_trestle_dev_01`,
   },
 };
 
@@ -113,8 +113,8 @@ $ cd Trestle && npm install && npm run dev
   Health Check  : http://localhost:4000/health
 --------------------------------------------------------------
   Default Workspace : dev_sandbox_01
-  Client ID         : cli_opensetu_dev_01
-  Product Inst ID   : pi_opensetu_dev_01
+  Client ID         : cli_trestle_dev_01
+  Product Inst ID   : pi_trestle_dev_01
 ==============================================================`}
           </pre>
         </div>

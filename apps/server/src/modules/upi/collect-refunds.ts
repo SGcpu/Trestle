@@ -3,14 +3,16 @@ import type { FastifyInstance } from 'fastify';
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
-  OpenSetuError,
+  TrestleError,
   ERROR_CODES,
   inrStringToPaise,
   paiseToInrString,
-} from '@opensetu/shared';
+} from '@trestle/shared';
 import type { DbConnection } from '../../db/client.js';
 import { upiCollects, upiPayments, upiRefunds } from '../../db/schema.js';
 import { enqueueWebhook } from '../webhooks/service.js';
+import { resolveIdentity } from '../../world/identity-graph.js';
+import { executeTransfer } from '../../world/clearing-house.js';
 import { observabilityHub } from '../observability/hub.js';
 
 export function registerUpiCollectAndRefundRoutes(app: FastifyInstance, conn: DbConnection): void {
@@ -31,7 +33,7 @@ export function registerUpiCollectAndRefundRoutes(app: FastifyInstance, conn: Db
 
     const amountPaise = inrStringToPaise(body.amount);
     if (amountPaise <= 0n) {
-      throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, 'Amount must be positive');
+      throw new TrestleError(400, ERROR_CODES.VALIDATION_ERROR, 'Amount must be positive');
     }
 
     const id = `col_${crypto.randomBytes(10).toString('hex')}`;
@@ -90,7 +92,7 @@ export function registerUpiCollectAndRefundRoutes(app: FastifyInstance, conn: Db
       .from(upiCollects)
       .where(and(eq(upiCollects.id, request.params.id), eq(upiCollects.workspaceId, ws.id)))
       .limit(1);
-    if (rows.length === 0) throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'Collect request not found');
+    if (rows.length === 0) throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'Collect request not found');
     const col = rows[0];
 
     if (body.action === 'DECLINE') {
@@ -196,16 +198,16 @@ export function registerUpiCollectAndRefundRoutes(app: FastifyInstance, conn: Db
         .limit(1);
 
       if (payRows.length === 0) {
-        throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'Payment not found');
+        throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'Payment not found');
       }
       const payment = payRows[0];
       if (payment.status !== 'PAID') {
-        throw new OpenSetuError(409, ERROR_CODES.VALIDATION_ERROR, `Only PAID payments can be refunded (current: ${payment.status})`);
+        throw new TrestleError(409, ERROR_CODES.VALIDATION_ERROR, `Only PAID payments can be refunded (current: ${payment.status})`);
       }
 
       const refundPaise = inrStringToPaise(body.amount);
       if (refundPaise <= 0n) {
-        throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, 'Refund amount must be positive');
+        throw new TrestleError(400, ERROR_CODES.VALIDATION_ERROR, 'Refund amount must be positive');
       }
 
       const existingRefunds = await db
@@ -218,7 +220,7 @@ export function registerUpiCollectAndRefundRoutes(app: FastifyInstance, conn: Db
         .reduce((sum, r) => sum + r.amountPaise, 0n);
 
       if (alreadyRefunded + refundPaise > payment.amountPaise) {
-        throw new OpenSetuError(
+        throw new TrestleError(
           422,
           ERROR_CODES.REFUND_EXCEEDS_PAYMENT,
           `Total refund (${paiseToInrString(alreadyRefunded + refundPaise)}) exceeds payment amount (${paiseToInrString(payment.amountPaise)}).`,
@@ -240,6 +242,31 @@ export function registerUpiCollectAndRefundRoutes(app: FastifyInstance, conn: Db
           refundUtr,
         })
         .returning();
+
+      if (ws.worldMode !== 'CLASSIC_STUB') {
+        const payerRes =
+          payment.payerAccountNumber && payment.payerIfsc
+            ? await resolveIdentity(db, ws.id, 'ACCOUNT_IFSC', `${payment.payerAccountNumber}:${payment.payerIfsc}`)
+            : payment.payerVpa?.endsWith('@openaa')
+              ? await resolveIdentity(db, ws.id, 'VUA', payment.payerVpa)
+              : payment.payerVpa
+                ? await resolveIdentity(db, ws.id, 'VPA', payment.payerVpa)
+                : ({ tier: 'FALLBACK' } as const);
+
+        if (payerRes.tier === 'LIVE_ENTITY' && payerRes.account) {
+          await executeTransfer(db, {
+            workspaceId: ws.id,
+            rail: 'REFUND',
+            utr: refundUtr,
+            source: { type: 'EXTERNAL_WORLD', label: 'Merchant Refund' },
+            destination: { type: 'MOCK_ACCOUNT', accountId: payerRes.account.id },
+            amountPaise: refundPaise,
+            narrationDebit: `REFUND/${refundUtr}/${payment.id}`,
+            narrationCredit: `UPI/CR/${refundUtr}/REFUND/${payment.id}`,
+            relatedObjectId: refund.id,
+          });
+        }
+      }
 
       await enqueueWebhook(db, ws, 'REFUND_PROCESSED', {
         refundId: refund.id,

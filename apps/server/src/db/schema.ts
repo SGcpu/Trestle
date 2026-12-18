@@ -37,6 +37,8 @@ export const workspaces = pgTable('workspaces', {
   latencyMs: integer('latency_ms').notNull().default(0),
   chaosRate: numeric('chaos_rate', { precision: 5, scale: 4 }).notNull().default('0'),
   fastForwardPreDebit: boolean('fast_forward_pre_debit').notNull().default(true),
+  worldMode: text('world_mode').notNull().default('CONNECTED'),
+  virtualNow: timestamp('virtual_now', { withTimezone: true }).notNull().defaultNow(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
@@ -93,6 +95,8 @@ export const mockCustomers = pgTable(
     pan: text('pan').notNull(),
     address: text('address').notNull(),
     personaTag: text('persona_tag').notNull(),
+    primaryVpa: text('primary_vpa'),
+    dnaProfileJson: jsonb('dna_profile_json').$type<Record<string, unknown> | null>(),
   },
   (table) => [unique('mock_customers_ws_vua_uniq').on(table.workspaceId, table.vua)],
 );
@@ -683,3 +687,90 @@ export const bureauPullLogs = pgTable('bureau_pull_logs', {
   responseJson: jsonb('response_json').$type<Record<string, unknown>>().notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const entityIdentifiers = pgTable(
+  'entity_identifiers',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    customerId: text('customer_id')
+      .notNull()
+      .references(() => mockCustomers.id, { onDelete: 'cascade' }),
+    accountId: text('account_id').references(() => mockAccounts.id, { onDelete: 'set null' }),
+    identifierType: text('identifier_type').notNull(),
+    normalizedValue: text('normalized_value').notNull(),
+    isPrimary: boolean('is_primary').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique('entity_id_ws_type_val_uniq').on(
+      table.workspaceId,
+      table.identifierType,
+      table.normalizedValue,
+    ),
+    index('idx_entity_id_lookup').on(
+      table.workspaceId,
+      table.identifierType,
+      table.normalizedValue,
+    ),
+    index('idx_entity_id_customer').on(table.workspaceId, table.customerId),
+  ],
+);
+
+export const clearingTransfers = pgTable(
+  'clearing_transfers',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    rail: text('rail').notNull(),
+    utr: text('utr').notNull(),
+    sourceType: text('source_type').notNull(),
+    sourceAccountId: text('source_account_id').references(() => mockAccounts.id, {
+      onDelete: 'set null',
+    }),
+    destType: text('dest_type').notNull(),
+    destAccountId: text('dest_account_id').references(() => mockAccounts.id, {
+      onDelete: 'set null',
+    }),
+    amountPaise: bigint('amount_paise', { mode: 'bigint' }).notNull(),
+    feePaise: bigint('fee_paise', { mode: 'bigint' }).notNull().default(0n),
+    status: text('status').notNull(),
+    failureCode: text('failure_code'),
+    failureReason: text('failure_reason'),
+    narration: text('narration').notNull(),
+    relatedObjectId: text('related_object_id'),
+    effectiveAt: timestamp('effective_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('idx_clearing_workspace_time').on(table.workspaceId, table.effectiveAt)],
+);
+
+export const worldCausalEvents = pgTable(
+  'world_causal_events',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    customerId: text('customer_id').references(() => mockCustomers.id, { onDelete: 'cascade' }),
+    triggerEvent: text('trigger_event').notNull(),
+    sourceObjectId: text('source_object_id'),
+    sideEffectsJson: jsonb('side_effects_json')
+      .$type<Array<{ target: string; action: string; summary: string; delta?: string }>>()
+      .notNull()
+      .default([]),
+    effectiveAt: timestamp('effective_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('idx_world_causal_customer').on(
+      table.workspaceId,
+      table.customerId,
+      table.effectiveAt,
+    ),
+  ],
+);

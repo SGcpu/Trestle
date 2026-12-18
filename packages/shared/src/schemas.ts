@@ -24,6 +24,7 @@ export const WorkspaceUpdateSchema = z.object({
   latencyMs: z.number().int().min(0).max(10000).optional(),
   chaosRate: z.number().min(0).max(1).optional(),
   fastForwardPreDebit: z.boolean().optional(),
+  worldMode: z.enum(['CONNECTED', 'CLASSIC_STUB']).optional(),
 });
 
 export const ConsentCreateSchema = z.object({

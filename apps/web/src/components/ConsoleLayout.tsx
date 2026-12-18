@@ -28,6 +28,9 @@ import {
   FileCheck2,
   Gauge,
   DatabaseBackup,
+  CalendarClock,
+  Globe,
+  Bot,
 } from 'lucide-react';
 import { useState } from 'react';
 import { apiFetch } from '../api';
@@ -68,6 +71,7 @@ const navGroups = [
     items: [
       { to: '/crypto', label: 'Crypto Playground', icon: ShieldCheck },
       { to: '/webhooks', label: 'Webhooks & Sink', icon: Webhook },
+      { to: '/mcp-studio', label: 'AI & MCP Server', icon: Bot },
     ],
   },
 ];
@@ -82,6 +86,7 @@ export function ConsoleLayout() {
     refreshProjects,
     workspace,
     health,
+    refreshStatus,
     setPaletteOpen,
     drawerOpen,
   } = useWorkbench();
@@ -92,6 +97,9 @@ export function ConsoleLayout() {
   const [projMenuOpen, setProjMenuOpen] = useState(false);
   const [newProjModal, setNewProjModal] = useState(false);
   const [newProjName, setNewProjName] = useState('');
+  const [clockMenuOpen, setClockMenuOpen] = useState(false);
+  const [clockBusy, setClockBusy] = useState(false);
+  const [clockToast, setClockToast] = useState<string | null>(null);
 
   async function handleReset() {
     if (!confirm(`Reset project "${workspace?.name || activeProjectId}" back to seeded defaults? Other projects will not be touched.`)) return;
@@ -162,10 +170,73 @@ export function ConsoleLayout() {
   }
 
   const chaosActive = (workspace?.latencyMs ?? 0) > 0 || (workspace?.chaosRate ?? 0) > 0;
+  const virtualDateLabel = workspace?.virtualNow
+    ? new Date(workspace.virtualNow).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        timeZone: 'UTC',
+      })
+    : 'Live';
+
+  async function advanceClock(days: number) {
+    setClockBusy(true);
+    try {
+      const res = await apiFetch<{
+        daysAdvanced: number;
+        eventsExecuted: {
+          salariesCredited: number;
+          enachSettled: number;
+          enachBounced: number;
+          sipsExecuted: number;
+        };
+      }>('/api/v2/world/clock/advance', {
+        method: 'POST',
+        body: JSON.stringify({ days }),
+      });
+      await refreshStatus();
+      setClockToast(
+        `+${res.daysAdvanced}d: ${res.eventsExecuted.salariesCredited} salaries, ${res.eventsExecuted.enachSettled} eNACH settled, ${res.eventsExecuted.enachBounced} bounced`,
+      );
+      setTimeout(() => setClockToast(null), 5000);
+    } catch (err) {
+      alert((err as Error).message);
+    } finally {
+      setClockBusy(false);
+    }
+  }
+
+  async function resetClock() {
+    setClockBusy(true);
+    try {
+      await apiFetch('/api/v2/world/clock/reset', { method: 'POST', body: '{}' });
+      await refreshStatus();
+      setClockToast('Virtual clock reset to real time');
+      setTimeout(() => setClockToast(null), 3000);
+    } catch (err) {
+      alert((err as Error).message);
+    } finally {
+      setClockBusy(false);
+    }
+  }
+
+  async function toggleWorldMode() {
+    const next = workspace?.worldMode === 'CLASSIC_STUB' ? 'CONNECTED' : 'CLASSIC_STUB';
+    await apiFetch('/api/v2/workspaces/current', {
+      method: 'PATCH',
+      body: JSON.stringify({ worldMode: next }),
+    });
+    await refreshStatus();
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {/* Top Status Bar (48px fixed) */}
+      {clockToast && (
+        <div className="fixed top-14 right-4 z-50 px-3.5 py-2 rounded-lg border border-cyan-500/40 bg-[#111114] text-cyan-300 font-mono text-xs shadow-2xl">
+          {clockToast}
+        </div>
+      )}
       <header className="h-12 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between px-3 lg:px-4 sticky top-0 z-20 shrink-0">
         <div className="flex items-center gap-2.5">
           <button
@@ -297,6 +368,86 @@ export function ConsoleLayout() {
           <span className="hidden md:inline font-mono text-[10px] px-2 py-1 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
             {workspace?.cryptoMode === 'STRICT_REBIT' ? 'STRICT_REBIT' : 'PLAIN'}
           </span>
+
+          {/* Virtual Clock & World Mode Popover */}
+          <div className="relative">
+            <button
+              onClick={() => setClockMenuOpen(!clockMenuOpen)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-mono bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-cyan-300 cursor-pointer"
+              title="Virtual Simulation Clock & World Mode"
+            >
+              <CalendarClock className="w-3.5 h-3.5 text-cyan-400" />
+              <span className="hidden sm:inline">{virtualDateLabel}</span>
+              <span
+                className={`px-1 py-0.2 rounded text-[9px] ${
+                  workspace?.worldMode === 'CLASSIC_STUB'
+                    ? 'bg-zinc-700 text-zinc-300'
+                    : 'bg-emerald-500/20 text-emerald-400'
+                }`}
+              >
+                {workspace?.worldMode === 'CLASSIC_STUB' ? 'STUB' : 'WORLD'}
+              </span>
+            </button>
+
+            {clockMenuOpen && (
+              <div
+                className="absolute right-0 mt-1.5 w-72 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] shadow-2xl p-3 z-50 space-y-3 text-xs"
+                onMouseLeave={() => setClockMenuOpen(false)}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-[var(--text-primary)]">Virtual Time-Warp Clock</span>
+                  <span className="font-mono text-[10px] text-cyan-400">{virtualDateLabel}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    disabled={clockBusy}
+                    onClick={() => advanceClock(1)}
+                    className="px-2.5 py-1.5 rounded-md bg-[var(--bg-elevated)] hover:bg-cyan-500/15 border border-[var(--border-subtle)] font-mono text-[11px] cursor-pointer disabled:opacity-50"
+                  >
+                    +1 Day
+                  </button>
+                  <button
+                    disabled={clockBusy}
+                    onClick={() => advanceClock(7)}
+                    className="px-2.5 py-1.5 rounded-md bg-[var(--bg-elevated)] hover:bg-cyan-500/15 border border-[var(--border-subtle)] font-mono text-[11px] cursor-pointer disabled:opacity-50"
+                  >
+                    +7 Days
+                  </button>
+                  <button
+                    disabled={clockBusy}
+                    onClick={() => advanceClock(30)}
+                    className="px-2.5 py-1.5 rounded-md bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 font-mono text-[11px] cursor-pointer disabled:opacity-50"
+                  >
+                    +1 Month (30d)
+                  </button>
+                  <button
+                    disabled={clockBusy}
+                    onClick={resetClock}
+                    className="px-2.5 py-1.5 rounded-md bg-[var(--bg-elevated)] hover:bg-zinc-800 border border-[var(--border-subtle)] font-mono text-[11px] text-[var(--text-secondary)] cursor-pointer disabled:opacity-50"
+                  >
+                    Reset Clock
+                  </button>
+                </div>
+
+                <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+                    <Globe className="w-3.5 h-3.5 text-emerald-400" />
+                    World Mode
+                  </span>
+                  <button
+                    onClick={toggleWorldMode}
+                    className={`px-2 py-1 rounded font-mono text-[10px] border cursor-pointer ${
+                      workspace?.worldMode === 'CLASSIC_STUB'
+                        ? 'bg-zinc-800 border-zinc-600 text-zinc-300'
+                        : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400'
+                    }`}
+                  >
+                    {workspace?.worldMode === 'CLASSIC_STUB' ? 'CLASSIC_STUB' : 'CONNECTED'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
 
           <button
             onClick={toggleTheme}

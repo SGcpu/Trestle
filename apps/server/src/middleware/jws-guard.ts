@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify';
 import type { JWK } from 'jose';
-import { OpenSetuError, ERROR_CODES } from '@opensetu/shared';
+import { TrestleError, ERROR_CODES } from '@trestle/shared';
 import type { WorkspaceRow } from './auth.js';
 import { verifyDetachedJws } from '../crypto/jws.js';
 
@@ -13,7 +13,7 @@ export async function enforceDetachedJwsIfStrict(
 
   const sigHeader = request.headers['x-jws-signature'] as string | undefined;
   if (!sigHeader) {
-    throw new OpenSetuError(
+    throw new TrestleError(
       401,
       ERROR_CODES.INVALID_JWS_SIGNATURE,
       'Missing x-jws-signature header required in STRICT_REBIT mode when client_jwks_json is configured.',
@@ -31,7 +31,7 @@ export async function enforceDetachedJwsIfStrict(
   );
 
   if (!result.valid) {
-    throw new OpenSetuError(
+    throw new TrestleError(
       401,
       ERROR_CODES.INVALID_JWS_SIGNATURE,
       `Detached JWS verification failed: ${result.reason}`,

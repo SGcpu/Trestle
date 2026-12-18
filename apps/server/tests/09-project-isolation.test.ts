@@ -43,7 +43,7 @@ describe('Phase G1 — Multi-Project Isolation', () => {
     const createB = await built.app.inject({
       method: 'POST',
       url: '/api/v2/projects',
-      headers: { 'x-opensetu-console': '1' },
+      headers: { 'x-trestle-console': '1' },
       payload: { name: 'My Lending App' },
     });
     expect(createB.statusCode).toBe(201);
@@ -121,14 +121,14 @@ describe('Phase G1 — Multi-Project Isolation', () => {
     const delDefault = await built.app.inject({
       method: 'DELETE',
       url: '/api/v2/projects/dev_sandbox_01',
-      headers: { 'x-opensetu-console': '1' },
+      headers: { 'x-trestle-console': '1' },
     });
     expect(delDefault.statusCode).toBe(409);
 
     const delB = await built.app.inject({
       method: 'DELETE',
       url: `/api/v2/projects/${projB.id}`,
-      headers: { 'x-opensetu-console': '1' },
+      headers: { 'x-trestle-console': '1' },
     });
     expect(delB.statusCode).toBe(200);
   });

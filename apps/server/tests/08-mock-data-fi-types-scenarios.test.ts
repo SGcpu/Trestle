@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { inrStringToPaise } from '@opensetu/shared';
+import { inrStringToPaise } from '@trestle/shared';
 import { buildApp, type BuiltApp } from '../src/app.js';
 import { generateX25519KeyPair, decryptRebitPayload } from '../src/crypto/rebit-ecdh.js';
 import {

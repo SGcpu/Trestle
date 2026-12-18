@@ -5,9 +5,9 @@ import { z } from 'zod';
 import {
   inrStringToPaise,
   paiseToInrString,
-  OpenSetuError,
+  TrestleError,
   ERROR_CODES,
-} from '@opensetu/shared';
+} from '@trestle/shared';
 import type { DbConnection } from '../../db/client.js';
 import {
   payoutTreasuryAccounts,
@@ -139,7 +139,7 @@ export function registerPayoutRoutes(app: FastifyInstance, conn: DbConnection): 
           ? BigInt(body.setBalancePaise)
           : inrStringToPaise(body.setBalanceInr!);
       if (targetPaise < 0n) {
-        throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, 'Balance cannot be negative');
+        throw new TrestleError(400, ERROR_CODES.VALIDATION_ERROR, 'Balance cannot be negative');
       }
       await db
         .update(payoutTreasuryAccounts)
@@ -153,7 +153,7 @@ export function registerPayoutRoutes(app: FastifyInstance, conn: DbConnection): 
             ? inrStringToPaise(body.amountInr)
             : 0n;
       if (addPaise <= 0n) {
-        throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, 'Top-up amount must be > 0');
+        throw new TrestleError(400, ERROR_CODES.VALIDATION_ERROR, 'Top-up amount must be > 0');
       }
       await db.execute(sql`
         UPDATE payout_treasury_accounts
@@ -217,18 +217,18 @@ export function registerPayoutRoutes(app: FastifyInstance, conn: DbConnection): 
       .limit(1);
 
     if (!contact) {
-      throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, `Contact ${body.contactId} not found`);
+      throw new TrestleError(404, ERROR_CODES.NOT_FOUND, `Contact ${body.contactId} not found`);
     }
 
     if (body.accountType === 'bank_account' && (!body.bankAccountNumber || !body.bankIfsc)) {
-      throw new OpenSetuError(
+      throw new TrestleError(
         400,
         ERROR_CODES.VALIDATION_ERROR,
         'bankAccountNumber and bankIfsc are required for bank_account',
       );
     }
     if (body.accountType === 'vpa' && !body.vpaAddress) {
-      throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, 'vpaAddress is required for vpa');
+      throw new TrestleError(400, ERROR_CODES.VALIDATION_ERROR, 'vpaAddress is required for vpa');
     }
 
     const id = `fa_${crypto.randomBytes(6).toString('hex')}`;
@@ -272,19 +272,19 @@ export function registerPayoutRoutes(app: FastifyInstance, conn: DbConnection): 
           : 0n;
 
     if (amountPaise <= 0n) {
-      throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, 'amountInr or amountPaise must be > 0');
+      throw new TrestleError(400, ERROR_CODES.VALIDATION_ERROR, 'amountInr or amountPaise must be > 0');
     }
 
     const rule = RAIL_RULES[body.mode];
     if (rule.minPaise !== undefined && amountPaise < rule.minPaise) {
-      throw new OpenSetuError(
+      throw new TrestleError(
         422,
         ERROR_CODES.RTGS_MINIMUM_AMOUNT,
         `${body.mode} requires minimum ₹${paiseToInrString(rule.minPaise)}`,
       );
     }
     if (rule.maxPaise !== undefined && amountPaise > rule.maxPaise) {
-      throw new OpenSetuError(
+      throw new TrestleError(
         422,
         ERROR_CODES.RAIL_LIMIT_EXCEEDED,
         `${body.mode} maximum limit is ₹${paiseToInrString(rule.maxPaise)}`,
@@ -305,7 +305,7 @@ export function registerPayoutRoutes(app: FastifyInstance, conn: DbConnection): 
         )
         .limit(1);
       if (!found) {
-        throw new OpenSetuError(
+        throw new TrestleError(
           404,
           ERROR_CODES.NOT_FOUND,
           `Fund account ${body.fundAccountId} not found`,
@@ -317,14 +317,14 @@ export function registerPayoutRoutes(app: FastifyInstance, conn: DbConnection): 
         body.fundAccount.accountType === 'bank_account' &&
         (!body.fundAccount.bankAccountNumber || !body.fundAccount.bankIfsc)
       ) {
-        throw new OpenSetuError(
+        throw new TrestleError(
           400,
           ERROR_CODES.VALIDATION_ERROR,
           'bankAccountNumber and bankIfsc are required for bank_account',
         );
       }
       if (body.fundAccount.accountType === 'vpa' && !body.fundAccount.vpaAddress) {
-        throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, 'vpaAddress is required for vpa');
+        throw new TrestleError(400, ERROR_CODES.VALIDATION_ERROR, 'vpaAddress is required for vpa');
       }
 
       const cntId = `cnt_${crypto.randomBytes(6).toString('hex')}`;
@@ -353,7 +353,7 @@ export function registerPayoutRoutes(app: FastifyInstance, conn: DbConnection): 
         .returning();
       fundAccount = createdFa;
     } else {
-      throw new OpenSetuError(
+      throw new TrestleError(
         400,
         ERROR_CODES.VALIDATION_ERROR,
         'Provide either fundAccountId or composite { contact, fundAccount }',
@@ -361,7 +361,7 @@ export function registerPayoutRoutes(app: FastifyInstance, conn: DbConnection): 
     }
 
     if (fundAccount.accountType !== rule.requiredAccountType) {
-      throw new OpenSetuError(
+      throw new TrestleError(
         422,
         ERROR_CODES.RAIL_ACCOUNT_TYPE_MISMATCH,
         `Mode ${body.mode} requires fund account type ${rule.requiredAccountType}`,
@@ -388,7 +388,7 @@ export function registerPayoutRoutes(app: FastifyInstance, conn: DbConnection): 
 
       const hasFunds = debited.rows.length > 0;
       if (!hasFunds && !body.queueIfLowBalance) {
-        throw new OpenSetuError(
+        throw new TrestleError(
           422,
           ERROR_CODES.INSUFFICIENT_TREASURY_BALANCE,
           'Insufficient treasury balance for payout + fee',
@@ -461,7 +461,7 @@ export function registerPayoutRoutes(app: FastifyInstance, conn: DbConnection): 
       .where(and(eq(payouts.id, request.params.id), eq(payouts.workspaceId, ws.id)))
       .limit(1);
     if (!row) {
-      throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, `Payout ${request.params.id} not found`);
+      throw new TrestleError(404, ERROR_CODES.NOT_FOUND, `Payout ${request.params.id} not found`);
     }
     return serializePayout(row);
   });
@@ -475,10 +475,10 @@ export function registerPayoutRoutes(app: FastifyInstance, conn: DbConnection): 
       .where(and(eq(payouts.id, request.params.id), eq(payouts.workspaceId, ws.id)))
       .limit(1);
     if (!existing) {
-      throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, `Payout ${request.params.id} not found`);
+      throw new TrestleError(404, ERROR_CODES.NOT_FOUND, `Payout ${request.params.id} not found`);
     }
     if (existing.status !== 'QUEUED') {
-      throw new OpenSetuError(
+      throw new TrestleError(
         409,
         ERROR_CODES.VALIDATION_ERROR,
         `Only QUEUED payouts can be cancelled (current status: ${existing.status})`,

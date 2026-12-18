@@ -5,7 +5,9 @@ export type StreamEventType =
   | 'webhook.delivery'
   | 'webhook.sink'
   | 'object.transition'
-  | 'topology.pulse';
+  | 'topology.pulse'
+  | 'world.causal_event'
+  | 'mcp.tool_call';
 
 export interface StreamEvent {
   type: StreamEventType;

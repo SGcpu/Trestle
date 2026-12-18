@@ -8,14 +8,16 @@ import {
   UpiQrCreateSchema,
   UpiMockPaySchema,
   UpiMandateCreateSchema,
-  OpenSetuError,
+  TrestleError,
   ERROR_CODES,
   inrStringToPaise,
   paiseToInrString,
-} from '@opensetu/shared';
+} from '@trestle/shared';
 import type { DbConnection } from '../../db/client.js';
 import { upiQrs, upiPayments, upiMandates, upiMandateExecutions } from '../../db/schema.js';
 import { enqueueWebhook } from '../webhooks/service.js';
+import { resolveIdentity } from '../../world/identity-graph.js';
+import { executeTransfer } from '../../world/clearing-house.js';
 
 function detectLanIpv4(): string {
   const ifaces = os.networkInterfaces();
@@ -79,7 +81,7 @@ export function registerUpiRoutes(app: FastifyInstance, conn: DbConnection): voi
         .where(and(eq(upiQrs.workspaceId, ws.id), eq(upiQrs.merchantRefId, body.merchantRefId)))
         .limit(1);
       if (existing.length > 0) {
-        throw new OpenSetuError(
+        throw new TrestleError(
           409,
           ERROR_CODES.DUPLICATE_MERCHANT_REF,
           `merchantRefId "${body.merchantRefId}" already exists in this workspace.`,
@@ -91,7 +93,7 @@ export function registerUpiRoutes(app: FastifyInstance, conn: DbConnection): voi
     let amountStr: string | undefined;
     if (body.qrType === 'DYNAMIC') {
       if (!body.amount) {
-        throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, 'amount is required for DYNAMIC QR');
+        throw new TrestleError(400, ERROR_CODES.VALIDATION_ERROR, 'amount is required for DYNAMIC QR');
       }
       amountPaise = inrStringToPaise(body.amount);
       amountStr = paiseToInrString(amountPaise);
@@ -181,7 +183,7 @@ export function registerUpiRoutes(app: FastifyInstance, conn: DbConnection): voi
       .limit(1);
 
     if (rows.length === 0) {
-      throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'UPI QR not found');
+      throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'UPI QR not found');
     }
     const q = rows[0];
     const payments = await db
@@ -216,7 +218,7 @@ export function registerUpiRoutes(app: FastifyInstance, conn: DbConnection): voi
         .limit(1);
 
       if (rows.length === 0) {
-        throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'UPI QR not found');
+        throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'UPI QR not found');
       }
       const qr = rows[0];
       const port = Number(process.env.PORT || 4000);
@@ -240,7 +242,7 @@ export function registerUpiRoutes(app: FastifyInstance, conn: DbConnection): voi
   app.post('/api/v2/sim/upi/parse-uri', async (request) => {
     const body = z.object({ uri: z.string().min(1) }).parse(request.body);
     if (!body.uri.startsWith('upi://pay?')) {
-      throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, 'URI must start with upi://pay?');
+      throw new TrestleError(400, ERROR_CODES.VALIDATION_ERROR, 'URI must start with upi://pay?');
     }
     const queryStr = body.uri.slice('upi://pay?'.length);
     const params: Record<string, string> = {};
@@ -270,17 +272,17 @@ export function registerUpiRoutes(app: FastifyInstance, conn: DbConnection): voi
       .limit(1);
 
     if (rows.length === 0) {
-      throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'UPI QR not found');
+      throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'UPI QR not found');
     }
     const qr = rows[0];
 
     if (qr.expiresAt && qr.expiresAt.getTime() < Date.now()) {
       await db.update(upiQrs).set({ status: 'EXPIRED' }).where(eq(upiQrs.id, qr.id));
-      throw new OpenSetuError(409, ERROR_CODES.QR_EXPIRED, 'UPI QR has expired');
+      throw new TrestleError(409, ERROR_CODES.QR_EXPIRED, 'UPI QR has expired');
     }
 
     if (qr.qrType === 'DYNAMIC' && qr.status === 'PAID') {
-      throw new OpenSetuError(409, ERROR_CODES.QR_ALREADY_PAID, 'Dynamic QR has already been paid');
+      throw new TrestleError(409, ERROR_CODES.QR_ALREADY_PAID, 'Dynamic QR has already been paid');
     }
 
     const amountPaise =
@@ -291,7 +293,7 @@ export function registerUpiRoutes(app: FastifyInstance, conn: DbConnection): voi
           : 0n;
 
     if (amountPaise <= 0n) {
-      throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, 'Valid positive payment amount is required');
+      throw new TrestleError(400, ERROR_CODES.VALIDATION_ERROR, 'Valid positive payment amount is required');
     }
 
     const paymentId = `pay_${crypto.randomBytes(10).toString('hex')}`;
@@ -321,7 +323,7 @@ export function registerUpiRoutes(app: FastifyInstance, conn: DbConnection): voi
           failureCode: 'TPV_ERROR',
         });
 
-        throw new OpenSetuError(
+        throw new TrestleError(
           422,
           ERROR_CODES.TPV_ERROR,
           'Payer account/IFSC does not match TPV-whitelisted account.',
@@ -392,6 +394,79 @@ export function registerUpiRoutes(app: FastifyInstance, conn: DbConnection): voi
       });
     }
 
+    const rrn = generateRrn();
+
+    // Connected World: run ClearingHouse solvency check & double-entry posting
+    if (ws.worldMode !== 'CLASSIC_STUB') {
+      const payerRes =
+        body.payerAccountNumber && body.payerIfsc
+          ? await resolveIdentity(db, ws.id, 'ACCOUNT_IFSC', `${body.payerAccountNumber}:${body.payerIfsc}`)
+          : body.payerVpa?.endsWith('@openaa')
+            ? await resolveIdentity(db, ws.id, 'VUA', body.payerVpa)
+            : body.payerVpa
+              ? await resolveIdentity(db, ws.id, 'VPA', body.payerVpa)
+              : ({ tier: 'FALLBACK' } as const);
+
+      const payeeRes = await resolveIdentity(db, ws.id, 'VPA', qr.payeeVpa);
+
+      const sourceParty =
+        payerRes.tier === 'LIVE_ENTITY' && payerRes.account
+          ? ({ type: 'MOCK_ACCOUNT', accountId: payerRes.account.id } as const)
+          : ({ type: 'EXTERNAL_WORLD', label: body.payerVpa || 'External Payer' } as const);
+
+      const destParty =
+        payeeRes.tier === 'LIVE_ENTITY' && payeeRes.account
+          ? ({ type: 'MOCK_ACCOUNT', accountId: payeeRes.account.id } as const)
+          : ({ type: 'EXTERNAL_WORLD', label: qr.payeeVpa } as const);
+
+      if (sourceParty.type === 'MOCK_ACCOUNT' || destParty.type === 'MOCK_ACCOUNT') {
+        const clr = await executeTransfer(db, {
+          workspaceId: ws.id,
+          rail: 'UPI',
+          utr: rrn,
+          source: sourceParty,
+          destination: destParty,
+          amountPaise,
+          narrationDebit: `UPI/DR/${rrn}/${qr.payeeName}/${qr.payeeVpa}`,
+          narrationCredit: `UPI/CR/${rrn}/${body.payerVpa || 'PAYER'}/QR_${qr.id}`,
+          relatedObjectId: paymentId,
+        });
+
+        if (!clr.ok) {
+          const [failedPay] = await db
+            .insert(upiPayments)
+            .values({
+              id: paymentId,
+              workspaceId: ws.id,
+              qrId: qr.id,
+              status: 'FAILED',
+              amountPaise,
+              payerVpa: body.payerVpa,
+              payerAccountNumber: body.payerAccountNumber ?? null,
+              payerIfsc: body.payerIfsc ?? null,
+              failureCode: clr.failureCode || 'U30',
+              failureReason: clr.failureReason || 'Insufficient funds in payer account',
+            })
+            .returning();
+
+          await enqueueWebhook(db, ws, 'PAYMENT_FAILED', {
+            paymentId: failedPay.id,
+            qrId: qr.id,
+            failureCode: failedPay.failureCode,
+            failureReason: failedPay.failureReason,
+          });
+
+          return reply.status(200).send({
+            payment: {
+              ...failedPay,
+              amount: paiseToInrString(failedPay.amountPaise),
+              amountPaise: failedPay.amountPaise.toString(),
+            },
+          });
+        }
+      }
+    }
+
     // Immediate SUCCESS — atomic conditional claim for DYNAMIC QR to prevent double-spend race
     if (qr.qrType === 'DYNAMIC') {
       const claimedQr = await db
@@ -403,13 +478,12 @@ export function registerUpiRoutes(app: FastifyInstance, conn: DbConnection): voi
       if (claimedQr.length === 0) {
         const latest = await db.select().from(upiQrs).where(eq(upiQrs.id, qr.id)).limit(1);
         if (latest[0]?.status === 'EXPIRED') {
-          throw new OpenSetuError(409, ERROR_CODES.QR_EXPIRED, 'UPI QR has expired');
+          throw new TrestleError(409, ERROR_CODES.QR_EXPIRED, 'UPI QR has expired');
         }
-        throw new OpenSetuError(409, ERROR_CODES.QR_ALREADY_PAID, 'Dynamic QR has already been paid');
+        throw new TrestleError(409, ERROR_CODES.QR_ALREADY_PAID, 'Dynamic QR has already been paid');
       }
     }
 
-    const rrn = generateRrn();
     const [paid] = await db
       .insert(upiPayments)
       .values({
@@ -500,7 +574,7 @@ export function registerUpiRoutes(app: FastifyInstance, conn: DbConnection): voi
       .limit(1);
 
     if (rows.length === 0) {
-      throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'Mandate not found');
+      throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'Mandate not found');
     }
     const m = rows[0];
     const executions = await db
@@ -534,7 +608,7 @@ export function registerUpiRoutes(app: FastifyInstance, conn: DbConnection): voi
       .where(and(eq(upiMandates.id, request.params.id), eq(upiMandates.workspaceId, ws.id)))
       .returning();
 
-    if (!updated) throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'Mandate not found');
+    if (!updated) throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'Mandate not found');
 
     await enqueueWebhook(db, ws, 'MANDATE_STATUS_UPDATE', {
       mandateId: updated.id,
@@ -558,7 +632,7 @@ export function registerUpiRoutes(app: FastifyInstance, conn: DbConnection): voi
       .where(and(eq(upiMandates.id, request.params.id), eq(upiMandates.workspaceId, ws.id)))
       .returning();
 
-    if (!updated) throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'Mandate not found');
+    if (!updated) throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'Mandate not found');
 
     await enqueueWebhook(db, ws, 'MANDATE_PRE_DEBIT_NOTIFIED', {
       mandateId: updated.id,
@@ -580,16 +654,16 @@ export function registerUpiRoutes(app: FastifyInstance, conn: DbConnection): voi
       .where(and(eq(upiMandates.id, request.params.id), eq(upiMandates.workspaceId, ws.id)))
       .limit(1);
 
-    if (rows.length === 0) throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'Mandate not found');
+    if (rows.length === 0) throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'Mandate not found');
     const mandate = rows[0];
 
     if (mandate.status !== 'ACTIVE') {
-      throw new OpenSetuError(409, ERROR_CODES.MANDATE_NOT_ACTIVE, `Mandate is ${mandate.status}`);
+      throw new TrestleError(409, ERROR_CODES.MANDATE_NOT_ACTIVE, `Mandate is ${mandate.status}`);
     }
 
     const amountPaise = inrStringToPaise(body.amount);
     if (amountPaise > mandate.maxAmountPaise) {
-      throw new OpenSetuError(
+      throw new TrestleError(
         422,
         ERROR_CODES.AMOUNT_EXCEEDS_MANDATE,
         `Requested amount ${body.amount} exceeds mandate maxAmount ${paiseToInrString(mandate.maxAmountPaise)}.`,
@@ -597,7 +671,7 @@ export function registerUpiRoutes(app: FastifyInstance, conn: DbConnection): voi
     }
 
     if (!ws.fastForwardPreDebit && !mandate.lastPreDebitNotifiedAt) {
-      throw new OpenSetuError(
+      throw new TrestleError(
         409,
         ERROR_CODES.PRE_DEBIT_REQUIRED,
         'Pre-debit notification required before executing mandate when fastForwardPreDebit is false.',
@@ -640,7 +714,7 @@ export function registerUpiRoutes(app: FastifyInstance, conn: DbConnection): voi
       .set({ status: 'PAUSED', updatedAt: new Date() })
       .where(and(eq(upiMandates.id, request.params.id), eq(upiMandates.workspaceId, ws.id)))
       .returning();
-    if (!updated) throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'Mandate not found');
+    if (!updated) throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'Mandate not found');
     return { mandate: updated };
   });
 
@@ -651,7 +725,7 @@ export function registerUpiRoutes(app: FastifyInstance, conn: DbConnection): voi
       .set({ status: 'REVOKED', updatedAt: new Date() })
       .where(and(eq(upiMandates.id, request.params.id), eq(upiMandates.workspaceId, ws.id)))
       .returning();
-    if (!updated) throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'Mandate not found');
+    if (!updated) throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'Mandate not found');
     return { mandate: updated };
   });
 }

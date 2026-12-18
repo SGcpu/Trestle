@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { OpenSetuError, ERROR_CODES } from '@opensetu/shared';
+import { TrestleError, ERROR_CODES } from '@trestle/shared';
 
 const X25519_SPKI_PREFIX = Buffer.from('302a300506032b656e032100', 'hex');
 const X25519_PKCS8_PREFIX = Buffer.from('302e020100300506032b656e04220420', 'hex');
@@ -40,7 +40,7 @@ export function parseX25519PublicKey(keyBase64OrHex: string, encoding: 'base64' 
   ) {
     spkiDer = buf;
   } else {
-    throw new OpenSetuError(
+    throw new TrestleError(
       400,
       ERROR_CODES.INVALID_KEY_MATERIAL,
       `Invalid X25519 public key length (${buf.length} bytes). Expected 32-byte raw or 44-byte SPKI DER.`,
@@ -57,7 +57,7 @@ export function parseX25519PrivateKey(keyBase64OrHex: string, encoding: 'base64'
   } else if (buf.length === 48) {
     pkcs8Der = buf;
   } else {
-    throw new OpenSetuError(
+    throw new TrestleError(
       400,
       ERROR_CODES.INVALID_KEY_MATERIAL,
       `Invalid X25519 private key length (${buf.length} bytes). Expected 32-byte raw or 48-byte PKCS8 DER.`,
@@ -75,7 +75,7 @@ export function computeX25519SharedSecret(
 
 export function xorNonces(nonceA: Buffer, nonceB: Buffer): Buffer {
   if (nonceA.length !== 32 || nonceB.length !== 32) {
-    throw new OpenSetuError(
+    throw new TrestleError(
       400,
       ERROR_CODES.INVALID_KEY_MATERIAL,
       `Both X25519 nonces must be exactly 32 bytes (got ${nonceA.length} and ${nonceB.length}).`,
@@ -145,7 +145,7 @@ export function decryptRebitPayload(params: {
   const aesKey = Buffer.from(crypto.hkdfSync('sha256', sharedSecret, salt, Buffer.alloc(0), 32));
   const combined = Buffer.from(params.encryptedBase64, 'base64');
   if (combined.length < 16) {
-    throw new OpenSetuError(400, ERROR_CODES.INVALID_KEY_MATERIAL, 'Ciphertext too short to contain GCM authTag');
+    throw new TrestleError(400, ERROR_CODES.INVALID_KEY_MATERIAL, 'Ciphertext too short to contain GCM authTag');
   }
 
   const ciphertext = combined.subarray(0, combined.length - 16);

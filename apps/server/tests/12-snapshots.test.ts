@@ -223,7 +223,7 @@ describe('Phase V1 — Exportable / Importable State Snapshots & --seed Boot', (
       const wsRes = await seededApp.app.inject({
         method: 'GET',
         url: '/api/v2/workspaces/current',
-        headers: { 'x-opensetu-console': '1' },
+        headers: { 'x-trestle-console': '1' },
       });
       expect(wsRes.statusCode).toBe(200);
       expect(wsRes.json().workspace.name).toBe('Boot Seeded Project');

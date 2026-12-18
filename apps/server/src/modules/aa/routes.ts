@@ -6,9 +6,9 @@ import {
   ConsentCreateSchema,
   ConsentDecideSchema,
   FiSessionCreateSchema,
-  OpenSetuError,
+  TrestleError,
   ERROR_CODES,
-} from '@opensetu/shared';
+} from '@trestle/shared';
 import type { DbConnection } from '../../db/client.js';
 import {
   consents,
@@ -123,7 +123,7 @@ export function registerAaRoutes(app: FastifyInstance, conn: DbConnection): void
       .limit(1);
 
     if (rows.length === 0) {
-      throw new OpenSetuError(404, ERROR_CODES.CONSENT_NOT_FOUND, 'Consent not found');
+      throw new TrestleError(404, ERROR_CODES.CONSENT_NOT_FOUND, 'Consent not found');
     }
     const consent = rows[0];
 
@@ -163,7 +163,7 @@ export function registerAaRoutes(app: FastifyInstance, conn: DbConnection): void
       .set({ status: 'REVOKED', updatedAt: new Date() })
       .where(and(eq(consents.id, request.params.id), eq(consents.workspaceId, ws.id)))
       .returning();
-    if (!updated) throw new OpenSetuError(404, ERROR_CODES.CONSENT_NOT_FOUND, 'Consent not found');
+    if (!updated) throw new TrestleError(404, ERROR_CODES.CONSENT_NOT_FOUND, 'Consent not found');
 
     await enqueueWebhook(
       db,
@@ -189,7 +189,7 @@ export function registerAaRoutes(app: FastifyInstance, conn: DbConnection): void
       )
       .returning();
     if (!updated) {
-      throw new OpenSetuError(409, ERROR_CODES.CONSENT_INVALID_STATE, 'Only ACTIVE consents can be paused');
+      throw new TrestleError(409, ERROR_CODES.CONSENT_INVALID_STATE, 'Only ACTIVE consents can be paused');
     }
 
     await enqueueWebhook(
@@ -216,7 +216,7 @@ export function registerAaRoutes(app: FastifyInstance, conn: DbConnection): void
       )
       .returning();
     if (!updated) {
-      throw new OpenSetuError(409, ERROR_CODES.CONSENT_INVALID_STATE, 'Only PAUSED consents can be resumed');
+      throw new TrestleError(409, ERROR_CODES.CONSENT_INVALID_STATE, 'Only PAUSED consents can be resumed');
     }
 
     await enqueueWebhook(
@@ -241,7 +241,7 @@ export function registerAaRoutes(app: FastifyInstance, conn: DbConnection): void
       .limit(1);
 
     if (rows.length === 0) {
-      throw new OpenSetuError(404, ERROR_CODES.CONSENT_NOT_FOUND, 'Consent not found');
+      throw new TrestleError(404, ERROR_CODES.CONSENT_NOT_FOUND, 'Consent not found');
     }
     const consent = rows[0];
 
@@ -377,12 +377,12 @@ export function registerAaRoutes(app: FastifyInstance, conn: DbConnection): void
       .limit(1);
 
     if (consentRows.length === 0) {
-      throw new OpenSetuError(404, ERROR_CODES.CONSENT_NOT_FOUND, 'Consent not found');
+      throw new TrestleError(404, ERROR_CODES.CONSENT_NOT_FOUND, 'Consent not found');
     }
     const consent = consentRows[0];
 
     if (consent.status !== 'ACTIVE') {
-      throw new OpenSetuError(
+      throw new TrestleError(
         409,
         ERROR_CODES.CONSENT_NOT_ACTIVE,
         `Consent is ${consent.status}; must be ACTIVE to create an FI session.`,
@@ -391,11 +391,11 @@ export function registerAaRoutes(app: FastifyInstance, conn: DbConnection): void
 
     if (consent.consentExpiry.getTime() < Date.now()) {
       await db.update(consents).set({ status: 'EXPIRED' }).where(eq(consents.id, consent.id));
-      throw new OpenSetuError(409, ERROR_CODES.CONSENT_EXPIRED, 'Consent has expired');
+      throw new TrestleError(409, ERROR_CODES.CONSENT_EXPIRED, 'Consent has expired');
     }
 
     if (ws.cryptoMode === 'STRICT_REBIT' && !body.KeyMaterial) {
-      throw new OpenSetuError(
+      throw new TrestleError(
         400,
         ERROR_CODES.INVALID_KEY_MATERIAL,
         'KeyMaterial is required when workspace cryptoMode is STRICT_REBIT.',
@@ -447,7 +447,7 @@ export function registerAaRoutes(app: FastifyInstance, conn: DbConnection): void
       .limit(1);
 
     if (rows.length === 0) {
-      throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'FI session not found');
+      throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'FI session not found');
     }
     const s = rows[0];
     const payload = (s.payloadJson ?? {}) as Record<string, unknown>;
@@ -543,7 +543,7 @@ export function registerAaRoutes(app: FastifyInstance, conn: DbConnection): void
             targetAcc = accs[0]?.id;
           }
         }
-        if (!targetAcc) throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'Target account not found');
+        if (!targetAcc) throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'Target account not found');
         await injectTransactionAndRebalance(db, {
           workspaceId: ws.id,
           accountId: targetAcc,
@@ -588,7 +588,7 @@ export function registerAaRoutes(app: FastifyInstance, conn: DbConnection): void
             targetAcc = accs[0]?.id;
           }
         }
-        if (!targetAcc) throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'Target account not found');
+        if (!targetAcc) throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'Target account not found');
         await injectTransactionAndRebalance(db, {
           workspaceId: ws.id,
           accountId: targetAcc,
@@ -633,7 +633,7 @@ export function registerAaRoutes(app: FastifyInstance, conn: DbConnection): void
         return { scenarioId, status: 'TRIGGERED', healthy: true };
       }
 
-      throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, `Unknown scenarioId: ${scenarioId}`);
+      throw new TrestleError(400, ERROR_CODES.VALIDATION_ERROR, `Unknown scenarioId: ${scenarioId}`);
     },
   );
 }

@@ -76,12 +76,12 @@ export function registerDxRoutes(app: FastifyInstance): void {
     const ws = request.workspace!;
     const baseUrl = getBaseUrl(request);
     const code = `/**
- * OpenSetu Zero-Dependency TypeScript Client
+ * Trestle Zero-Dependency TypeScript Client
  * Generated for workspace: ${ws.id}
  */
 import crypto from 'node:crypto';
 
-export interface OpenSetuConfig {
+export interface TrestleConfig {
   baseUrl?: string;
   clientId?: string;
   clientSecret?: string;
@@ -89,14 +89,14 @@ export interface OpenSetuConfig {
   webhookSecret?: string;
 }
 
-export class OpenSetuClient {
+export class TrestleClient {
   private baseUrl: string;
   private clientId: string;
   private clientSecret: string;
   private productInstanceId: string;
   private webhookSecret: string;
 
-  constructor(config: OpenSetuConfig = {}) {
+  constructor(config: TrestleConfig = {}) {
     this.baseUrl = (config.baseUrl ?? '${baseUrl}').replace(/\\/$/, '');
     this.clientId = config.clientId ?? '${ws.clientId}';
     this.clientSecret = config.clientSecret ?? '${DEFAULT_CLIENT_SECRET}';
@@ -198,7 +198,7 @@ export class OpenSetuClient {
 }
 `;
     return reply
-      .header('content-disposition', 'attachment; filename="opensetu-client.ts"')
+      .header('content-disposition', 'attachment; filename="trestle-client.ts"')
       .type('text/typescript; charset=utf-8')
       .send(code);
   });
@@ -208,7 +208,7 @@ export class OpenSetuClient {
     const ws = request.workspace!;
     const baseUrl = getBaseUrl(request);
     const code = `"""
-OpenSetu Python Client
+Trestle Python Client
 Generated for workspace: ${ws.id}
 Requires: pip install requests
 """
@@ -217,7 +217,7 @@ import hashlib
 import requests
 
 
-class OpenSetuClient:
+class TrestleClient:
     def __init__(
         self,
         base_url: str = "${baseUrl}",
@@ -298,20 +298,20 @@ class OpenSetuClient:
         return hmac.compare_digest(expected, signature)
 `;
     return reply
-      .header('content-disposition', 'attachment; filename="opensetu_client.py"')
+      .header('content-disposition', 'attachment; filename="trestle_client.py"')
       .type('text/x-python; charset=utf-8')
       .send(code);
   });
 
-  // Copy-ready .env.opensetu
+  // Copy-ready .env.trestle
   app.get('/api/v2/sdk/env', async (request, reply) => {
     const ws = request.workspace!;
     const baseUrl = getBaseUrl(request);
-    const envText = `OPENSETU_BASE_URL=${baseUrl}
-OPENSETU_CLIENT_ID=${ws.clientId || DEFAULT_CLIENT_ID}
-OPENSETU_CLIENT_SECRET=${DEFAULT_CLIENT_SECRET}
-OPENSETU_PRODUCT_INSTANCE_ID=${ws.productInstanceId || DEFAULT_PRODUCT_INSTANCE_ID}
-OPENSETU_WEBHOOK_SECRET=${ws.webhookSecret || DEFAULT_WEBHOOK_SECRET}
+    const envText = `TRESTLE_BASE_URL=${baseUrl}
+TRESTLE_CLIENT_ID=${ws.clientId || DEFAULT_CLIENT_ID}
+TRESTLE_CLIENT_SECRET=${DEFAULT_CLIENT_SECRET}
+TRESTLE_PRODUCT_INSTANCE_ID=${ws.productInstanceId || DEFAULT_PRODUCT_INSTANCE_ID}
+TRESTLE_WEBHOOK_SECRET=${ws.webhookSecret || DEFAULT_WEBHOOK_SECRET}
 `;
     return reply.type('text/plain; charset=utf-8').send(envText);
   });

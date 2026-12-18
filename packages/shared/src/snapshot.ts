@@ -130,6 +130,8 @@ export const SnapshotCustomerSchema = z.object({
   pan: z.string().min(1),
   address: z.string().min(1),
   personaTag: z.string().min(1),
+  primaryVpa: z.string().nullable().optional(),
+  dnaProfileJson: z.record(z.unknown()).nullable().optional(),
 });
 
 export const SnapshotBureauOverrideSchema = z.object({
@@ -248,6 +250,8 @@ export const TrestleSnapshotV1Schema = z.object({
     latencyMs: z.number().int().min(0).max(10000).default(0),
     chaosRate: z.number().min(0).max(1).default(0),
     fastForwardPreDebit: z.boolean().default(true),
+    worldMode: z.enum(['CONNECTED', 'CLASSIC_STUB']).default('CONNECTED'),
+    virtualNow: z.string().optional(),
   }),
   fipStatuses: z.array(SnapshotFipStatusSchema).default([]),
   payoutAccount: z

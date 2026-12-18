@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { and, desc, eq, gte, lt } from 'drizzle-orm';
-import { OpenSetuError, ERROR_CODES } from '@opensetu/shared';
+import { TrestleError, ERROR_CODES } from '@trestle/shared';
 import type { DbConnection } from '../../db/client.js';
 import {
   apiRequestLogs,
@@ -20,6 +20,7 @@ import {
   enachMandates,
   enachPresentments,
   bureauPullLogs,
+  worldCausalEvents,
 } from '../../db/schema.js';
 import { observabilityHub, type StreamEvent } from './hub.js';
 
@@ -426,7 +427,7 @@ export function registerObservabilityRoutes(app: FastifyInstance, conn: DbConnec
     }
 
     if (!object) {
-      throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, `Object ${id} not found`);
+      throw new TrestleError(404, ERROR_CODES.NOT_FOUND, `Object ${id} not found`);
     }
 
     const relatedRequests = await db
@@ -445,6 +446,13 @@ export function registerObservabilityRoutes(app: FastifyInstance, conn: DbConnec
 
     const relatedWebhooks = allDeliveries.filter((w) => JSON.stringify(w.payloadJson).includes(id));
 
+    const causalEvents = await db
+      .select()
+      .from(worldCausalEvents)
+      .where(and(eq(worldCausalEvents.workspaceId, ws.id), eq(worldCausalEvents.sourceObjectId, id)))
+      .orderBy(desc(worldCausalEvents.createdAt))
+      .limit(20);
+
     return {
       resourceType,
       resourceId: id,
@@ -453,6 +461,7 @@ export function registerObservabilityRoutes(app: FastifyInstance, conn: DbConnec
       object,
       relatedRequests,
       relatedWebhooks,
+      causalEvents,
     };
   });
 }

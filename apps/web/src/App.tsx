@@ -12,6 +12,7 @@ import { PayoutsPage } from './pages/console/PayoutsPage';
 import { EnachPage } from './pages/console/EnachPage';
 import { BureauPage } from './pages/console/BureauPage';
 import { SnapshotsPage } from './pages/console/SnapshotsPage';
+import { McpStudioPage } from './pages/console/McpStudioPage';
 import { ConsentFlow } from './pages/hosted/ConsentFlow';
 import { MockPayCheckout, MockPayScanner } from './pages/hosted/MockPay';
 import { MandateFlow } from './pages/hosted/MandateFlow';
@@ -40,6 +41,7 @@ export function App() {
             <Route path="/settings" element={<OverviewPage />} />
             <Route path="/crypto" element={<CryptoPlaygroundPage />} />
             <Route path="/webhooks" element={<WebhooksPage />} />
+            <Route path="/mcp-studio" element={<McpStudioPage />} />
             <Route path="/sim/upi/scanner" element={<MockPayScanner />} />
           </Route>
 

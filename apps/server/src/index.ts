@@ -56,9 +56,9 @@ async function main() {
   }
   console.log('--------------------------------------------------------------');
   console.log('  Default Workspace : dev_sandbox_01');
-  console.log('  Client ID         : cli_opensetu_dev_01');
-  console.log('  Client Secret     : sec_opensetu_dev_secret_01');
-  console.log('  Product Inst ID   : pi_opensetu_dev_01');
+  console.log('  Client ID         : cli_trestle_dev_01');
+  console.log('  Client Secret     : sec_trestle_dev_secret_01');
+  console.log('  Product Inst ID   : pi_trestle_dev_01');
   console.log('--------------------------------------------------------------');
   console.log('  SIMULATOR ONLY: Trestle is an offline developer/educational');
   console.log('  sandbox with no affiliation to RBI, ReBIT, NPCI, UIDAI, or');

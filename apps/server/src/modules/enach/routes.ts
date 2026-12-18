@@ -5,13 +5,19 @@ import { z } from 'zod';
 import {
   inrStringToPaise,
   paiseToInrString,
-  OpenSetuError,
+  TrestleError,
   ERROR_CODES,
-} from '@opensetu/shared';
+} from '@trestle/shared';
 import type { DbConnection } from '../../db/client.js';
 import { enachMandates, enachPresentments, workspaces } from '../../db/schema.js';
 import { enqueueWebhook } from '../webhooks/service.js';
 import { observabilityHub } from '../observability/hub.js';
+import { resolveIdentity } from '../../world/identity-graph.js';
+import { executeTransfer } from '../../world/clearing-house.js';
+import {
+  onEnachPresentmentReturned,
+  onEnachPresentmentSettled,
+} from '../../world/causal-dag.js';
 
 export const NPCI_RETURN_CODES: Record<
   string,
@@ -144,7 +150,7 @@ export function registerEnachRoutes(app: FastifyInstance, conn: DbConnection): v
           : 0n;
 
     if (maxAmountPaise <= 0n || maxAmountPaise > 1000000000n) {
-      throw new OpenSetuError(
+      throw new TrestleError(
         400,
         ERROR_CODES.VALIDATION_ERROR,
         'maxAmount must be between ₹0.01 and ₹1,00,00,000.00 (₹1 Cr)',
@@ -205,7 +211,7 @@ export function registerEnachRoutes(app: FastifyInstance, conn: DbConnection): v
       .where(and(eq(enachMandates.id, request.params.id), eq(enachMandates.workspaceId, ws.id)))
       .limit(1);
     if (!row) {
-      throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, `eNACH mandate ${request.params.id} not found`);
+      throw new TrestleError(404, ERROR_CODES.NOT_FOUND, `eNACH mandate ${request.params.id} not found`);
     }
     return serializeMandate(row);
   });
@@ -228,11 +234,11 @@ export function registerEnachRoutes(app: FastifyInstance, conn: DbConnection): v
       .limit(1);
 
     if (!existing) {
-      throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, `eNACH mandate ${request.params.id} not found`);
+      throw new TrestleError(404, ERROR_CODES.NOT_FOUND, `eNACH mandate ${request.params.id} not found`);
     }
 
     if (existing.status !== 'INITIATED') {
-      throw new OpenSetuError(
+      throw new TrestleError(
         409,
         ERROR_CODES.VALIDATION_ERROR,
         `Mandate already decided (status: ${existing.status})`,
@@ -295,7 +301,7 @@ export function registerEnachRoutes(app: FastifyInstance, conn: DbConnection): v
       .where(and(eq(enachMandates.id, request.params.id), eq(enachMandates.workspaceId, ws.id)))
       .limit(1);
     if (!existing) {
-      throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, `eNACH mandate ${request.params.id} not found`);
+      throw new TrestleError(404, ERROR_CODES.NOT_FOUND, `eNACH mandate ${request.params.id} not found`);
     }
 
     const updates: Partial<typeof enachMandates.$inferInsert> = { updatedAt: new Date() };
@@ -324,14 +330,14 @@ export function registerEnachRoutes(app: FastifyInstance, conn: DbConnection): v
         .where(and(eq(enachMandates.id, request.params.id), eq(enachMandates.workspaceId, ws.id)))
         .limit(1);
       if (!existing) {
-        throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, `eNACH mandate ${request.params.id} not found`);
+        throw new TrestleError(404, ERROR_CODES.NOT_FOUND, `eNACH mandate ${request.params.id} not found`);
       }
 
       const targetStatus =
         action === 'suspend' ? 'SUSPENDED' : action === 'resume' ? 'ACTIVE' : 'CANCELLED';
 
       if (action === 'resume' && existing.status !== 'SUSPENDED') {
-        throw new OpenSetuError(409, ERROR_CODES.VALIDATION_ERROR, 'Only SUSPENDED mandates can be resumed');
+        throw new TrestleError(409, ERROR_CODES.VALIDATION_ERROR, 'Only SUSPENDED mandates can be resumed');
       }
 
       const [updated] = await db
@@ -383,7 +389,7 @@ export function registerEnachRoutes(app: FastifyInstance, conn: DbConnection): v
             : 0n;
 
       if (amountPaise <= 0n) {
-        throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, 'Presentment amount must be > 0');
+        throw new TrestleError(400, ERROR_CODES.VALIDATION_ERROR, 'Presentment amount must be > 0');
       }
 
       const mandateQuery = item.mandateId
@@ -393,12 +399,12 @@ export function registerEnachRoutes(app: FastifyInstance, conn: DbConnection): v
           : null;
 
       if (!mandateQuery) {
-        throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, 'Provide mandateId or umrn');
+        throw new TrestleError(400, ERROR_CODES.VALIDATION_ERROR, 'Provide mandateId or umrn');
       }
 
       const [mandate] = await db.select().from(enachMandates).where(mandateQuery).limit(1);
       if (!mandate) {
-        throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'eNACH mandate not found');
+        throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'eNACH mandate not found');
       }
 
       const presentmentDate = item.presentmentDate || todayStr;
@@ -424,9 +430,47 @@ export function registerEnachRoutes(app: FastifyInstance, conn: DbConnection): v
         npciCode = '68';
       }
 
-      const bounce = npciCode ? NPCI_RETURN_CODES[npciCode] : null;
+      let bounce = npciCode ? NPCI_RETURN_CODES[npciCode] : null;
+      let utr: string | null = null;
+      let resolvedEntity: { customer: { id: string; pan: string }; accountId: string | null } | null = null;
+
+      if (ws.worldMode !== 'CLASSIC_STUB') {
+        const res = await resolveIdentity(
+          db,
+          ws.id,
+          'ACCOUNT_IFSC',
+          `${mandate.accountNumber}:${mandate.ifscCode}`,
+        );
+        if (res.tier === 'LIVE_ENTITY') {
+          resolvedEntity = { customer: res.customer, accountId: res.account?.id ?? null };
+          if (!npciCode && res.account) {
+            const candidateUtr = generate12DigitUtr();
+            const clr = await executeTransfer(db, {
+              workspaceId: ws.id,
+              rail: 'ENACH',
+              utr: candidateUtr,
+              source: { type: 'MOCK_ACCOUNT', accountId: res.account.id },
+              destination: { type: 'EXTERNAL_WORLD', label: `eNACH ${mandate.umrn}` },
+              amountPaise,
+              enforceBalance: true,
+              narrationDebit: `ACH D-${mandate.umrn}-${mandate.categoryCode}`,
+              narrationCredit: `ACH/CR/${candidateUtr}/${mandate.umrn}`,
+              relatedObjectId: prsId,
+            });
+            if (!clr.ok) {
+              npciCode = clr.failureCode || '04';
+              bounce = NPCI_RETURN_CODES[npciCode] || NPCI_RETURN_CODES['04'];
+            } else {
+              utr = candidateUtr;
+            }
+          }
+        }
+      }
+
       const status = bounce ? bounce.status : 'SETTLED';
-      const utr = status === 'SETTLED' ? generate12DigitUtr() : null;
+      if (status === 'SETTLED' && !utr) {
+        utr = generate12DigitUtr();
+      }
       const settledAt = status === 'SETTLED' ? new Date() : null;
 
       const [created] = await db
@@ -450,6 +494,29 @@ export function registerEnachRoutes(app: FastifyInstance, conn: DbConnection): v
 
       const serialized = serializePresentment(created);
       results.push(serialized);
+
+      if (ws.worldMode !== 'CLASSIC_STUB' && resolvedEntity) {
+        if (status === 'SETTLED') {
+          await onEnachPresentmentSettled(
+            db,
+            ws.id,
+            resolvedEntity.customer,
+            mandate,
+            created,
+            ws.virtualNow,
+          );
+        } else if (status === 'RETURNED') {
+          await onEnachPresentmentReturned(
+            db,
+            ws.id,
+            resolvedEntity.customer,
+            resolvedEntity.accountId,
+            mandate,
+            created,
+            ws.virtualNow,
+          );
+        }
+      }
 
       if (wsRow) {
         const eventType =

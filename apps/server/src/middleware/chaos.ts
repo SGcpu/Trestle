@@ -1,4 +1,4 @@
-import { OpenSetuError, ERROR_CODES } from '@opensetu/shared';
+import { TrestleError, ERROR_CODES } from '@trestle/shared';
 import type { WorkspaceRow } from './auth.js';
 
 export async function applyChaosAndLatency(workspace: WorkspaceRow): Promise<void> {
@@ -9,7 +9,7 @@ export async function applyChaosAndLatency(workspace: WorkspaceRow): Promise<voi
   const rate = Number(workspace.chaosRate);
   if (rate > 0 && Math.random() < rate) {
     const use429 = Math.random() < 0.35;
-    throw new OpenSetuError(
+    throw new TrestleError(
       use429 ? 429 : 500,
       use429 ? ERROR_CODES.RATE_LIMIT_EXCEEDED : ERROR_CODES.CHAOS_INJECTED,
       use429

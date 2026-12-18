@@ -68,8 +68,14 @@ function mandateBadge(status: string) {
 }
 
 export function EnachPage() {
-  const { inspectObject, lastPulse } = useWorkbench();
+  const { inspectObject, lastPulse, activeProjectId } = useWorkbench();
   const [mandates, setMandates] = useState<EnachMandate[]>([]);
+  const [personas, setPersonas] = useState<Array<{
+    id: string;
+    fullName: string;
+    mobile: string;
+    accounts: Array<{ fiType: string; ifscCode: string | null; metadata: Record<string, unknown> }>;
+  }>>([]);
   const [presentments, setPresentments] = useState<EnachPresentment[]>([]);
   const [analytics, setAnalytics] = useState<Analytics>({
     total: 0,
@@ -117,7 +123,10 @@ export function EnachPage() {
 
   useEffect(() => {
     refresh();
-  }, []);
+    apiFetch<{ personas: typeof personas }>('/api/v2/sim/fip/personas')
+      .then((r) => setPersonas(r.personas))
+      .catch(() => {});
+  }, [activeProjectId]);
 
   useEffect(() => {
     if (lastPulse?.rail === 'ENACH' && lastPulse.method !== 'GET') {
@@ -277,10 +286,40 @@ export function EnachPage() {
         onSubmit={handleCreateMandate}
         className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4"
       >
-        <h2 className="text-sm font-semibold flex items-center gap-2">
-          <FileCheck2 className="w-4 h-4 text-emerald-400" />
-          Initiate NPCI eNACH Mandate
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold flex items-center gap-2">
+            <FileCheck2 className="w-4 h-4 text-emerald-400" />
+            Initiate NPCI eNACH Mandate
+          </h2>
+          {personas.length > 0 && (
+            <select
+              defaultValue=""
+              onChange={(e) => {
+                const p = personas.find((x) => x.id === e.target.value);
+                if (!p) return;
+                setCustomerName(p.fullName);
+                setCustomerMobile(p.mobile);
+                const dep = p.accounts.find((a) => a.fiType === 'DEPOSIT');
+                if (dep) {
+                  const accNum = dep.metadata?.accountNumber;
+                  if (typeof accNum === 'string') setAccountNumber(accNum);
+                  if (dep.ifscCode) {
+                    setIfscCode(dep.ifscCode);
+                    setBankCode(dep.ifscCode.slice(0, 4));
+                  }
+                }
+              }}
+              className="px-2.5 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[11px]"
+            >
+              <option value="">Fill from Live Persona...</option>
+              {personas.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.fullName}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>

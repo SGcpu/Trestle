@@ -182,7 +182,7 @@ export const WORKBENCH_SCENARIOS: WorkbenchScenario[] = [
         path: '/api/v2/sim/webhook-sink/dev_sandbox_01',
         status: '200 DELIVERED',
         latency: '9ms',
-        detail: 'x-trestle-signature verified against whsec_opensetu_dev_01',
+        detail: 'x-trestle-signature verified against whsec_trestle_dev_01',
       },
       {
         label: 'Idempotent Deduplication',
@@ -200,7 +200,7 @@ export const WORKBENCH_SCENARIOS: WorkbenchScenario[] = [
   "signatureValid": true,
   "attemptCount": 2,
   "headers": {
-    "x-opensetu-signature": "t=1797534900,v1=8c4f9b...e12a"
+    "x-trestle-signature": "t=1797534900,v1=8c4f9b...e12a"
   },
   "payload": {
     "consentId": "cns_8a4f91b2",

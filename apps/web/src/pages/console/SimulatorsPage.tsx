@@ -13,7 +13,8 @@ export function SimulatorsPage({ defaultTab = 'AA' }: { defaultTab?: 'AA' | 'UPI
   }, [defaultTab]);
 
   // --- AA State ---
-  const [vua, setVua] = useState('9876543210@openaa');
+  const [personas, setPersonas] = useState<Array<{ id: string; vua: string; fullName: string; personaTag: string }>>([]);
+  const [vua, setVua] = useState(() => sessionStorage.getItem('trestle-selected-vua') || '9876543210@openaa');
   const [fiTypes, setFiTypes] = useState<string[]>(['DEPOSIT', 'MUTUAL_FUNDS', 'EQUITIES']);
   const [consentResult, setConsentResult] = useState<{ id: string; status: string; hostedConsentUrl: string } | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -55,6 +56,17 @@ export function SimulatorsPage({ defaultTab = 'AA' }: { defaultTab?: 'AA' | 'UPI
   useEffect(() => {
     apiFetch<{ billers: typeof billers }>('/api/v2/bbps/billers').then((r) => setBillers(r.billers)).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    apiFetch<{ personas: Array<{ id: string; vua: string; fullName: string; personaTag: string }> }>('/api/v2/sim/fip/personas')
+      .then((r) => {
+        setPersonas(r.personas);
+        if (r.personas.length > 0 && !r.personas.some((p) => p.vua === vua)) {
+          setVua(r.personas[0].vua);
+        }
+      })
+      .catch(() => {});
+  }, [activeProjectId]);
 
   async function createConsent() {
     const res = await apiFetch<{ id: string; status: string; hostedConsentUrl: string }>('/api/v2/consents', {
@@ -194,14 +206,15 @@ export function SimulatorsPage({ defaultTab = 'AA' }: { defaultTab?: 'AA' | 'UPI
         <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
           <div className="flex flex-wrap gap-2">
             <select value={vua} onChange={(e) => setVua(e.target.value)} className="flex-1 px-3 py-2 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-xs font-mono">
-              <option value="9876543210@openaa">9876543210@openaa (Aarav — Salaried + Equities + NPS)</option>
-              <option value="9876500001@openaa">9876500001@openaa (Priya — MSME + GST GSTR-1/3B)</option>
-              <option value="9876500002@openaa">9876500002@openaa (Rohan — High Risk)</option>
-              <option value="9876500003@openaa">9876500003@openaa (Meera — Empty)</option>
-              <option value="9876500004@openaa">9876500004@openaa (Vikram — Gig + RD)</option>
-              <option value="9876500005@openaa">9876500005@openaa (Ananya — HNI Multi-Asset + Insurance)</option>
-              <option value="9876500006@openaa">9876500006@openaa (Karan — Fraud/Mule)</option>
-              <option value="9876500007@openaa">9876500007@openaa (Suresh — Retiree)</option>
+              {personas.length > 0 ? (
+                personas.map((p) => (
+                  <option key={p.id} value={p.vua}>
+                    {p.vua} ({p.fullName} — {p.personaTag})
+                  </option>
+                ))
+              ) : (
+                <option value="9876543210@openaa">9876543210@openaa (Aarav Deshmukh)</option>
+              )}
             </select>
             <button onClick={createConsent} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer">
               <Play className="w-3.5 h-3.5" /> Create Consent

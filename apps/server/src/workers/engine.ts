@@ -153,9 +153,9 @@ export function startBackgroundWorker(
           method: 'POST',
           headers: {
             'content-type': 'application/json',
-            'x-opensetu-event-id': delivery.eventId,
-            'x-opensetu-timestamp': timestamp,
-            'x-opensetu-signature': sig,
+            'x-trestle-event-id': delivery.eventId,
+            'x-trestle-timestamp': timestamp,
+            'x-trestle-signature': sig,
           },
           body: bodyStr,
           signal: AbortSignal.timeout(5000),

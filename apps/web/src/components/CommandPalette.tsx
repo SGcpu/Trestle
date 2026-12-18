@@ -72,6 +72,7 @@ export function CommandPalette() {
       { to: '/settings', label: 'Chaos & Settings', hint: 'Keys, Latency, Chaos, Crypto Mode' },
       { to: '/crypto', label: 'Crypto Playground', hint: 'X25519 ECDH & Detached JWS' },
       { to: '/webhooks', label: 'Webhooks & Sink', hint: 'Deliveries & Catcher Sink' },
+      { to: '/mcp-studio', label: 'AI & MCP Server', hint: 'MCP Tools, Resources & IDE Config' },
       { to: '/sim/upi/scanner', label: 'MockPay Virtual Scanner', hint: 'Scan QR & Collect Inbox' },
     ];
 

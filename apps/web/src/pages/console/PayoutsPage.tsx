@@ -64,9 +64,15 @@ function statusBadgeClass(status: string): string {
 }
 
 export function PayoutsPage() {
-  const { inspectObject, lastPulse } = useWorkbench();
+  const { inspectObject, lastPulse, activeProjectId } = useWorkbench();
   const [treasury, setTreasury] = useState<Treasury | null>(null);
   const [payouts, setPayouts] = useState<Payout[]>([]);
+  const [personas, setPersonas] = useState<Array<{
+    id: string;
+    fullName: string;
+    primaryVpa?: string | null;
+    accounts: Array<{ fiType: string; ifscCode: string | null; metadata: Record<string, unknown> }>;
+  }>>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -104,7 +110,10 @@ export function PayoutsPage() {
 
   useEffect(() => {
     refresh();
-  }, []);
+    apiFetch<{ personas: typeof personas }>('/api/v2/sim/fip/personas')
+      .then((r) => setPersonas(r.personas))
+      .catch(() => {});
+  }, [activeProjectId]);
 
   useEffect(() => {
     if (lastPulse?.rail === 'PAYOUTS' && lastPulse.method !== 'GET') {
@@ -324,6 +333,31 @@ export function PayoutsPage() {
             Quick Composite Payout Builder
           </h2>
           <div className="flex flex-wrap items-center gap-1.5">
+            {personas.length > 0 && (
+              <select
+                defaultValue=""
+                onChange={(e) => {
+                  const p = personas.find((x) => x.id === e.target.value);
+                  if (!p) return;
+                  setBeneficiaryName(p.fullName);
+                  const dep = p.accounts.find((a) => a.fiType === 'DEPOSIT');
+                  if (dep) {
+                    const accNum = dep.metadata?.accountNumber;
+                    if (typeof accNum === 'string') setBankAccountNumber(accNum);
+                    if (dep.ifscCode) setBankIfsc(dep.ifscCode);
+                  }
+                  if (p.primaryVpa) setVpaAddress(p.primaryVpa);
+                }}
+                className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[11px]"
+              >
+                <option value="">Fill from Live Persona...</option>
+                {personas.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.fullName}
+                  </option>
+                ))}
+              </select>
+            )}
             <button
               type="button"
               onClick={() => {

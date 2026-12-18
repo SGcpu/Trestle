@@ -7,7 +7,7 @@ description: HMAC-SHA256 webhook signing, exponential retries, built-in sink, Id
 
 ## HMAC-SHA256 Webhook Verification
 
-Every outbound webhook includes `x-opensetu-signature` (`t=<unix>,v1=<hex>`) signed with your workspace's `webhookSecret` (default `whsec_opensetu_dev_01`):
+Every outbound webhook includes `x-trestle-signature` (`t=<unix>,v1=<hex>`) signed with your workspace's `webhookSecret` (default `whsec_trestle_dev_01`):
 
 ```ts
 import crypto from 'node:crypto';

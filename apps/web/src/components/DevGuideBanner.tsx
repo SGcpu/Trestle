@@ -31,8 +31,8 @@ export function DevGuideBanner({
   const [showCode, setShowCode] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const clientId = workspace?.clientId || 'cli_opensetu_dev_01';
-  const piId = workspace?.productInstanceId || 'pi_opensetu_dev_01';
+  const clientId = workspace?.clientId || 'cli_trestle_dev_01';
+  const piId = workspace?.productInstanceId || 'pi_trestle_dev_01';
 
   const bodyLine =
     snippetMethod === 'POST' && snippetBody
@@ -44,7 +44,7 @@ export function DevGuideBanner({
   headers: {
     'Content-Type': 'application/json',
     'x-client-id': '${clientId}',
-    'x-client-secret': 'sec_opensetu_dev_secret_01',
+    'x-client-secret': 'sec_trestle_dev_secret_01',
     'x-product-instance-id': '${piId}',
   }${bodyLine}
 });

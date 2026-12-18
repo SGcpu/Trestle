@@ -3,6 +3,9 @@
   "pages": [
     "account-aggregator",
     "upi-payments",
+    "payouts",
+    "enach",
+    "credit-bureau",
     "kyc-rpd-esign",
     "bbps"
   ]

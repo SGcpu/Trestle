@@ -42,8 +42,12 @@ import {
   enachPresentments,
   bureauProfiles,
   bureauPullLogs,
+  entityIdentifiers,
+  clearingTransfers,
+  worldCausalEvents,
 } from './schema.js';
 import { seedBureauProfilesForWorkspace } from '../modules/bureau/seed.js';
+import { indexCustomerIdentifiers } from '../world/identity-graph.js';
 import {
   mulberry32,
   dateAtMonthDay,
@@ -57,11 +61,11 @@ import {
 } from './mock-generator.js';
 
 export const DEFAULT_WORKSPACE_ID = 'dev_sandbox_01';
-export const DEFAULT_CLIENT_ID = 'cli_opensetu_dev_01';
-export const DEFAULT_CLIENT_SECRET = 'sec_opensetu_dev_secret_01';
-export const DEFAULT_PRODUCT_INSTANCE_ID = 'pi_opensetu_dev_01';
-export const DEFAULT_WEBHOOK_SECRET = 'whsec_opensetu_dev_01';
-export const DEFAULT_KID = 'opensetu-rs256-v1';
+export const DEFAULT_CLIENT_ID = 'cli_trestle_dev_01';
+export const DEFAULT_CLIENT_SECRET = 'sec_trestle_dev_secret_01';
+export const DEFAULT_PRODUCT_INSTANCE_ID = 'pi_trestle_dev_01';
+export const DEFAULT_WEBHOOK_SECRET = 'whsec_trestle_dev_01';
+export const DEFAULT_KID = 'trestle-rs256-v1';
 
 export function sha256Hex(input: string): string {
   return crypto.createHash('sha256').update(input).digest('hex');
@@ -104,16 +108,17 @@ export async function seedPersonasForWorkspace(db: AppDatabase, workspaceId: str
   const now = new Date();
   const anchor = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0));
 
-  await db.insert(mockCustomers).values([
-    { id: id('cust_aarav'), workspaceId, vua: '9876543210@openaa', mobile: '9876543210', fullName: 'Aarav Deshmukh', dob: '1994-06-15', email: 'aarav.deshmukh@example.in', pan: 'ABCPD1234E', address: '402 Indiranagar 100ft Rd, Bengaluru, KA 560038', personaTag: 'Salaried Tech Professional' },
-    { id: id('cust_priya'), workspaceId, vua: '9876500001@openaa', mobile: '9876500001', fullName: 'Priya Nair', dob: '1991-11-22', email: 'priya.nair@studio.in', pan: 'ABCPN5678K', address: '18 Panampilly Nagar, Kochi, KL 682036', personaTag: 'MSME / Freelance Studio' },
-    { id: id('cust_rohan'), workspaceId, vua: '9876500002@openaa', mobile: '9876500002', fullName: 'Rohan Kulkarni', dob: '1989-03-08', email: 'rohan.kulkarni@example.in', pan: 'ABCPK9012M', address: '72 Kothrud Paud Rd, Pune, MH 411038', personaTag: 'High-Risk / Over-Leveraged' },
-    { id: id('cust_meera'), workspaceId, vua: '9876500003@openaa', mobile: '9876500003', fullName: 'Meera Joshi', dob: '2001-09-12', email: 'meera.joshi@example.in', pan: 'ABCPJ3456P', address: '11 Malviya Nagar, Jaipur, RJ 302017', personaTag: 'New-to-Bank / Empty State' },
-    { id: id('cust_vikram'), workspaceId, vua: '9876500004@openaa', mobile: '9876500004', fullName: 'Vikram Yadav', dob: '1997-04-19', email: 'vikram.yadav@example.in', pan: 'ABCPY7812R', address: '24 Gomti Nagar, Lucknow, UP 226010', personaTag: 'Gig Economy / Thin-File' },
-    { id: id('cust_ananya'), workspaceId, vua: '9876500005@openaa', mobile: '9876500005', fullName: 'Ananya Singhania', dob: '1984-08-29', email: 'ananya.singhania@wealth.in', pan: 'ABCPS4411L', address: '14 Worli Sea Face, Mumbai, MH 400018', personaTag: 'HNI Multi-Asset Investor' },
-    { id: id('cust_karan'), workspaceId, vua: '9876500006@openaa', mobile: '9876500006', fullName: 'Karan Verma', dob: '1993-01-17', email: 'karan.verma@example.in', pan: 'ABCPV2299Q', address: '89 Sector 18, Noida, UP 201301', personaTag: 'Fraud / Mule Pattern Account' },
-    { id: id('cust_suresh'), workspaceId, vua: '9876500007@openaa', mobile: '9876500007', fullName: 'Suresh Kulkarni', dob: '1958-12-03', email: 'suresh.kulkarni@example.in', pan: 'ABCPK1122N', address: '5 Shivaji Nagar, Nagpur, MH 440010', personaTag: 'Retiree / Pensioner' },
-  ]);
+  const seededCustomers = [
+    { id: id('cust_aarav'), workspaceId, vua: '9876543210@openaa', mobile: '9876543210', fullName: 'Aarav Deshmukh', dob: '1994-06-15', email: 'aarav.deshmukh@example.in', pan: 'ABCPD1234E', address: '402 Indiranagar 100ft Rd, Bengaluru, KA 560038', personaTag: 'Salaried Tech Professional', primaryVpa: 'aarav@openupi' },
+    { id: id('cust_priya'), workspaceId, vua: '9876500001@openaa', mobile: '9876500001', fullName: 'Priya Nair', dob: '1991-11-22', email: 'priya.nair@studio.in', pan: 'ABCPN5678K', address: '18 Panampilly Nagar, Kochi, KL 682036', personaTag: 'MSME / Freelance Studio', primaryVpa: 'priya.studio@openupi' },
+    { id: id('cust_rohan'), workspaceId, vua: '9876500002@openaa', mobile: '9876500002', fullName: 'Rohan Kulkarni', dob: '1989-03-08', email: 'rohan.kulkarni@example.in', pan: 'ABCPK9012M', address: '72 Kothrud Paud Rd, Pune, MH 411038', personaTag: 'High-Risk / Over-Leveraged', primaryVpa: 'rohan@openupi' },
+    { id: id('cust_meera'), workspaceId, vua: '9876500003@openaa', mobile: '9876500003', fullName: 'Meera Joshi', dob: '2001-09-12', email: 'meera.joshi@example.in', pan: 'ABCPJ3456P', address: '11 Malviya Nagar, Jaipur, RJ 302017', personaTag: 'New-to-Bank / Empty State', primaryVpa: 'meera@openupi' },
+    { id: id('cust_vikram'), workspaceId, vua: '9876500004@openaa', mobile: '9876500004', fullName: 'Vikram Yadav', dob: '1997-04-19', email: 'vikram.yadav@example.in', pan: 'ABCPY7812R', address: '24 Gomti Nagar, Lucknow, UP 226010', personaTag: 'Gig Economy / Thin-File', primaryVpa: 'vikram@openupi' },
+    { id: id('cust_ananya'), workspaceId, vua: '9876500005@openaa', mobile: '9876500005', fullName: 'Ananya Singhania', dob: '1984-08-29', email: 'ananya.singhania@wealth.in', pan: 'ABCPS4411L', address: '14 Worli Sea Face, Mumbai, MH 400018', personaTag: 'HNI Multi-Asset Investor', primaryVpa: 'ananya@openupi' },
+    { id: id('cust_karan'), workspaceId, vua: '9876500006@openaa', mobile: '9876500006', fullName: 'Karan Verma', dob: '1993-01-17', email: 'karan.verma@example.in', pan: 'ABCPV2299Q', address: '89 Sector 18, Noida, UP 201301', personaTag: 'Fraud / Mule Pattern Account', primaryVpa: 'karan@openupi' },
+    { id: id('cust_suresh'), workspaceId, vua: '9876500007@openaa', mobile: '9876500007', fullName: 'Suresh Kulkarni', dob: '1958-12-03', email: 'suresh.kulkarni@example.in', pan: 'ABCPK1122N', address: '5 Shivaji Nagar, Nagpur, MH 440010', personaTag: 'Retiree / Pensioner', primaryVpa: 'suresh@openupi' },
+  ];
+  await db.insert(mockCustomers).values(seededCustomers);
 
   const aaravHdfc = finalizeBalancedTransactions(id('acc_aarav_hdfc'), 15000000n, generate12MonthSalariedTxns(anchor, rng), id('ahdfc'), rng);
   const aaravIcici = finalizeBalancedTransactions(
@@ -153,39 +158,45 @@ export async function seedPersonasForWorkspace(db: AppDatabase, workspaceId: str
   const karanYes = finalizeBalancedTransactions(id('acc_karan_yes'), 450000n, generate12MonthMuleTxns(anchor, rng), id('kyes'), rng);
   const sureshSbi = finalizeBalancedTransactions(id('acc_suresh_sbi'), 32000000n, generate12MonthRetireeTxns(anchor, rng), id('ssbi'), rng);
 
-  await db.insert(mockAccounts).values([
-    { id: id('acc_aarav_hdfc'), customerId: id('cust_aarav'), fipId: 'HDFC-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: id('LNK-HDFC-4821'), maskedAccNumber: 'XXXXXX4821', ifscCode: 'HDFC0000001', branch: 'Indiranagar, Bengaluru', openingBalancePaise: 15000000n, currentBalancePaise: aaravHdfc.closingBalancePaise, metadataJson: { micrCode: '560240002', currency: 'INR' } },
+  const seededAccounts = [
+    { id: id('acc_aarav_hdfc'), customerId: id('cust_aarav'), fipId: 'HDFC-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: id('LNK-HDFC-4821'), maskedAccNumber: 'XXXXXX4821', ifscCode: 'HDFC0000001', branch: 'Indiranagar, Bengaluru', openingBalancePaise: 15000000n, currentBalancePaise: aaravHdfc.closingBalancePaise, metadataJson: { accountNumber: '501000004821', micrCode: '560240002', currency: 'INR' } },
     { id: id('acc_aarav_fd'), customerId: id('cust_aarav'), fipId: 'HDFC-FIP', fiType: 'TERM_DEPOSIT', accType: 'FIXED_DEPOSIT', linkRefNumber: id('LNK-HDFC-FD99'), maskedAccNumber: 'XXXXXX4899', ifscCode: 'HDFC0000001', branch: 'Indiranagar, Bengaluru', openingBalancePaise: 50000000n, currentBalancePaise: 53625000n, metadataJson: { interestRate: '7.25', tenureMonths: 24, maturityDate: '2027-06-15' } },
-    { id: id('acc_aarav_icici'), customerId: id('cust_aarav'), fipId: 'ICICI-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: id('LNK-ICICI-9012'), maskedAccNumber: 'XXXXXX9012', ifscCode: 'ICIC0000001', branch: 'Koramangala, Bengaluru', openingBalancePaise: 4500000n, currentBalancePaise: aaravIcici.closingBalancePaise, metadataJson: { micrCode: '560229004', currency: 'INR' } },
+    { id: id('acc_aarav_icici'), customerId: id('cust_aarav'), fipId: 'ICICI-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: id('LNK-ICICI-9012'), maskedAccNumber: 'XXXXXX9012', ifscCode: 'ICIC0000001', branch: 'Koramangala, Bengaluru', openingBalancePaise: 4500000n, currentBalancePaise: aaravIcici.closingBalancePaise, metadataJson: { accountNumber: '621000009012', micrCode: '560229004', currency: 'INR' } },
     { id: id('acc_aarav_mf'), customerId: id('cust_aarav'), fipId: 'CAMS-MF-FIP', fiType: 'MUTUAL_FUNDS', accType: 'FOLIO', linkRefNumber: id('LNK-CAMS-9012'), maskedAccNumber: 'FOLIO-XXXX9012', ifscCode: null, branch: 'CAMS Central', openingBalancePaise: 0n, currentBalancePaise: 48500000n, metadataJson: { folioNumber: '9102837465' } },
     { id: id('acc_aarav_eq'), customerId: id('cust_aarav'), fipId: 'CDSL-FIP', fiType: 'EQUITIES', accType: 'DEMAT', linkRefNumber: id('LNK-CDSL-4821'), maskedAccNumber: '12081600XXXX4821', ifscCode: null, branch: 'CDSL Central', openingBalancePaise: 0n, currentBalancePaise: 32500000n, metadataJson: { dpId: '12081600', clientId: '00984821' } },
     { id: id('acc_aarav_nps'), customerId: id('cust_aarav'), fipId: 'CAMS-NPS-FIP', fiType: 'NPS', accType: 'TIER_I', linkRefNumber: id('LNK-NPS-4821'), maskedAccNumber: 'PRAN-XXXX4821', ifscCode: null, branch: 'CAMS CRA', openingBalancePaise: 0n, currentBalancePaise: 24500000n, metadataJson: { pran: '110099884821', tier1Status: 'ACTIVE', tier2Status: 'INACTIVE', equityAssetValue: '147000.00', corporateDebtValue: '61250.00', govtSecuritiesValue: '36750.00' } },
 
-    { id: id('acc_priya_axis'), customerId: id('cust_priya'), fipId: 'AXIS-FIP', fiType: 'DEPOSIT', accType: 'CURRENT', linkRefNumber: id('LNK-AXIS-7710'), maskedAccNumber: 'XXXXXX7710', ifscCode: 'UTIB0000001', branch: 'MG Road, Kochi', openingBalancePaise: 21000000n, currentBalancePaise: priyaAxis.closingBalancePaise, metadataJson: { micrCode: '682211002', currency: 'INR' } },
-    { id: id('acc_priya_sbi'), customerId: id('cust_priya'), fipId: 'SBI-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: id('LNK-SBI-1104'), maskedAccNumber: 'XXXXXX1104', ifscCode: 'SBIN0000001', branch: 'Panampilly Nagar, Kochi', openingBalancePaise: 8200000n, currentBalancePaise: priyaSbi.closingBalancePaise, metadataJson: { micrCode: '682002001', currency: 'INR' } },
+    { id: id('acc_priya_axis'), customerId: id('cust_priya'), fipId: 'AXIS-FIP', fiType: 'DEPOSIT', accType: 'CURRENT', linkRefNumber: id('LNK-AXIS-7710'), maskedAccNumber: 'XXXXXX7710', ifscCode: 'UTIB0000001', branch: 'MG Road, Kochi', openingBalancePaise: 21000000n, currentBalancePaise: priyaAxis.closingBalancePaise, metadataJson: { accountNumber: '912000007710', micrCode: '682211002', currency: 'INR' } },
+    { id: id('acc_priya_sbi'), customerId: id('cust_priya'), fipId: 'SBI-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: id('LNK-SBI-1104'), maskedAccNumber: 'XXXXXX1104', ifscCode: 'SBIN0000001', branch: 'Panampilly Nagar, Kochi', openingBalancePaise: 8200000n, currentBalancePaise: priyaSbi.closingBalancePaise, metadataJson: { accountNumber: '301000001104', micrCode: '682002001', currency: 'INR' } },
     { id: id('acc_priya_gst'), customerId: id('cust_priya'), fipId: 'GSTN-FIP', fiType: 'GST', accType: 'REGULAR', linkRefNumber: id('LNK-GSTN-7710'), maskedAccNumber: '32ABCPN5678K1Z5', ifscCode: null, branch: 'GSTN Kerala', openingBalancePaise: 0n, currentBalancePaise: 0n, metadataJson: { gstin: '32ABCPN5678K1Z5', legalName: 'NAIR CREATIVE STUDIO OPC PVT LTD', tradeName: 'Nair Studio', stateCode: '32', registrationDate: '2021-04-01', filingFrequency: 'MONTHLY' } },
 
-    { id: id('acc_rohan_kotak'), customerId: id('cust_rohan'), fipId: 'KOTAK-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: id('LNK-KOTAK-3390'), maskedAccNumber: 'XXXXXX3390', ifscCode: 'KKBK0000001', branch: 'Kothrud, Pune', openingBalancePaise: 3200000n, currentBalancePaise: rohanKotak.closingBalancePaise, metadataJson: { micrCode: '411485002', currency: 'INR' } },
-    { id: id('acc_rohan_yes'), customerId: id('cust_rohan'), fipId: 'YES-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: id('LNK-YES-5512'), maskedAccNumber: 'XXXXXX5512', ifscCode: 'YESB0000001', branch: 'Shivajinagar, Pune', openingBalancePaise: 1200000n, currentBalancePaise: rohanYes.closingBalancePaise, metadataJson: { micrCode: '411532001', currency: 'INR' } },
+    { id: id('acc_rohan_kotak'), customerId: id('cust_rohan'), fipId: 'KOTAK-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: id('LNK-KOTAK-3390'), maskedAccNumber: 'XXXXXX3390', ifscCode: 'KKBK0000001', branch: 'Kothrud, Pune', openingBalancePaise: 3200000n, currentBalancePaise: rohanKotak.closingBalancePaise, metadataJson: { accountNumber: '441000003390', micrCode: '411485002', currency: 'INR' } },
+    { id: id('acc_rohan_yes'), customerId: id('cust_rohan'), fipId: 'YES-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: id('LNK-YES-5512'), maskedAccNumber: 'XXXXXX5512', ifscCode: 'YESB0000001', branch: 'Shivajinagar, Pune', openingBalancePaise: 1200000n, currentBalancePaise: rohanYes.closingBalancePaise, metadataJson: { accountNumber: '221000005512', micrCode: '411532001', currency: 'INR' } },
 
-    { id: id('acc_meera_sbi'), customerId: id('cust_meera'), fipId: 'SBI-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: id('LNK-SBI-0001'), maskedAccNumber: 'XXXXXX0001', ifscCode: 'SBIN0000001', branch: 'Malviya Nagar, Jaipur', openingBalancePaise: 50000n, currentBalancePaise: 50000n, metadataJson: { micrCode: '302002011', currency: 'INR' } },
+    { id: id('acc_meera_sbi'), customerId: id('cust_meera'), fipId: 'SBI-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: id('LNK-SBI-0001'), maskedAccNumber: 'XXXXXX0001', ifscCode: 'SBIN0000001', branch: 'Malviya Nagar, Jaipur', openingBalancePaise: 50000n, currentBalancePaise: 50000n, metadataJson: { accountNumber: '301000000001', micrCode: '302002011', currency: 'INR' } },
 
-    { id: id('acc_vikram_sbi'), customerId: id('cust_vikram'), fipId: 'SBI-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: id('LNK-SBI-4004'), maskedAccNumber: 'XXXXXX4004', ifscCode: 'SBIN0000001', branch: 'Gomti Nagar, Lucknow', openingBalancePaise: 850000n, currentBalancePaise: vikramSbi.closingBalancePaise, metadataJson: { micrCode: '226002008', currency: 'INR' } },
+    { id: id('acc_vikram_sbi'), customerId: id('cust_vikram'), fipId: 'SBI-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: id('LNK-SBI-4004'), maskedAccNumber: 'XXXXXX4004', ifscCode: 'SBIN0000001', branch: 'Gomti Nagar, Lucknow', openingBalancePaise: 850000n, currentBalancePaise: vikramSbi.closingBalancePaise, metadataJson: { accountNumber: '301000004004', micrCode: '226002008', currency: 'INR' } },
     { id: id('acc_vikram_rd'), customerId: id('cust_vikram'), fipId: 'SBI-FIP', fiType: 'RECURRING_DEPOSIT', accType: 'RD', linkRefNumber: id('LNK-SBI-RD04'), maskedAccNumber: 'RD-XXXX4099', ifscCode: 'SBIN0000001', branch: 'Gomti Nagar, Lucknow', openingBalancePaise: 0n, currentBalancePaise: 2485000n, metadataJson: { monthlyInstallment: '2000.00', interestRate: '6.80', maturityDate: '2027-04-01', maturityValue: '51400.00', missedInstallments: 0 } },
 
-    { id: id('acc_ananya_hdfc'), customerId: id('cust_ananya'), fipId: 'HDFC-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: id('LNK-HDFC-5505'), maskedAccNumber: 'XXXXXX5505', ifscCode: 'HDFC0000001', branch: 'Worli, Mumbai', openingBalancePaise: 85000000n, currentBalancePaise: ananyaHdfc.closingBalancePaise, metadataJson: { micrCode: '400240015', currency: 'INR' } },
+    { id: id('acc_ananya_hdfc'), customerId: id('cust_ananya'), fipId: 'HDFC-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: id('LNK-HDFC-5505'), maskedAccNumber: 'XXXXXX5505', ifscCode: 'HDFC0000001', branch: 'Worli, Mumbai', openingBalancePaise: 85000000n, currentBalancePaise: ananyaHdfc.closingBalancePaise, metadataJson: { accountNumber: '501000005505', micrCode: '400240015', currency: 'INR' } },
     { id: id('acc_ananya_fd'), customerId: id('cust_ananya'), fipId: 'HDFC-FIP', fiType: 'TERM_DEPOSIT', accType: 'FIXED_DEPOSIT', linkRefNumber: id('LNK-HDFC-FD05'), maskedAccNumber: 'XXXXXX5599', ifscCode: 'HDFC0000001', branch: 'Worli, Mumbai', openingBalancePaise: 250000000n, currentBalancePaise: 268125000n, metadataJson: { interestRate: '7.50', tenureMonths: 36, maturityDate: '2028-08-29' } },
     { id: id('acc_ananya_eq'), customerId: id('cust_ananya'), fipId: 'CDSL-FIP', fiType: 'EQUITIES', accType: 'DEMAT', linkRefNumber: id('LNK-CDSL-5505'), maskedAccNumber: '12081600XXXX5505', ifscCode: null, branch: 'CDSL Central', openingBalancePaise: 0n, currentBalancePaise: 185000000n, metadataJson: { dpId: '12081600', clientId: '00985505' } },
     { id: id('acc_ananya_mf'), customerId: id('cust_ananya'), fipId: 'CAMS-MF-FIP', fiType: 'MUTUAL_FUNDS', accType: 'FOLIO', linkRefNumber: id('LNK-CAMS-5505'), maskedAccNumber: 'FOLIO-XXXX5505', ifscCode: null, branch: 'CAMS Central', openingBalancePaise: 0n, currentBalancePaise: 92000000n, metadataJson: { folioNumber: '5505837465' } },
     { id: id('acc_ananya_nps'), customerId: id('cust_ananya'), fipId: 'CAMS-NPS-FIP', fiType: 'NPS', accType: 'TIER_I', linkRefNumber: id('LNK-NPS-5505'), maskedAccNumber: 'PRAN-XXXX5505', ifscCode: null, branch: 'CAMS CRA', openingBalancePaise: 0n, currentBalancePaise: 68000000n, metadataJson: { pran: '110099885505', tier1Status: 'ACTIVE', tier2Status: 'ACTIVE', equityAssetValue: '408000.00', corporateDebtValue: '170000.00', govtSecuritiesValue: '102000.00' } },
     { id: id('acc_ananya_ins'), customerId: id('cust_ananya'), fipId: 'HDFC-LIFE-FIP', fiType: 'INSURANCE_POLICIES', accType: 'INSURANCE', linkRefNumber: id('LNK-INS-5505'), maskedAccNumber: 'POL-XXXX5505', ifscCode: null, branch: 'HDFC Life Mumbai', openingBalancePaise: 0n, currentBalancePaise: 0n, metadataJson: {} },
 
-    { id: id('acc_karan_yes'), customerId: id('cust_karan'), fipId: 'YES-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: id('LNK-YES-6606'), maskedAccNumber: 'XXXXXX6606', ifscCode: 'YESB0000001', branch: 'Sector 18, Noida', openingBalancePaise: 450000n, currentBalancePaise: karanYes.closingBalancePaise, metadataJson: { micrCode: '110532005', currency: 'INR' } },
+    { id: id('acc_karan_yes'), customerId: id('cust_karan'), fipId: 'YES-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: id('LNK-YES-6606'), maskedAccNumber: 'XXXXXX6606', ifscCode: 'YESB0000001', branch: 'Sector 18, Noida', openingBalancePaise: 450000n, currentBalancePaise: karanYes.closingBalancePaise, metadataJson: { accountNumber: '221000006606', micrCode: '110532005', currency: 'INR' } },
 
-    { id: id('acc_suresh_sbi'), customerId: id('cust_suresh'), fipId: 'SBI-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: id('LNK-SBI-7707'), maskedAccNumber: 'XXXXXX7707', ifscCode: 'SBIN0000001', branch: 'Shivaji Nagar, Nagpur', openingBalancePaise: 32000000n, currentBalancePaise: sureshSbi.closingBalancePaise, metadataJson: { micrCode: '440002003', currency: 'INR' } },
+    { id: id('acc_suresh_sbi'), customerId: id('cust_suresh'), fipId: 'SBI-FIP', fiType: 'DEPOSIT', accType: 'SAVINGS', linkRefNumber: id('LNK-SBI-7707'), maskedAccNumber: 'XXXXXX7707', ifscCode: 'SBIN0000001', branch: 'Shivaji Nagar, Nagpur', openingBalancePaise: 32000000n, currentBalancePaise: sureshSbi.closingBalancePaise, metadataJson: { accountNumber: '301000007707', micrCode: '440002003', currency: 'INR' } },
     { id: id('acc_suresh_fd'), customerId: id('cust_suresh'), fipId: 'SBI-FIP', fiType: 'TERM_DEPOSIT', accType: 'FIXED_DEPOSIT', linkRefNumber: id('LNK-SBI-FD07'), maskedAccNumber: 'XXXXXX7799', ifscCode: 'SBIN0000001', branch: 'Shivaji Nagar, Nagpur', openingBalancePaise: 150000000n, currentBalancePaise: 162000000n, metadataJson: { interestRate: '8.00', tenureMonths: 60, seniorCitizen: true, maturityDate: '2029-12-03' } },
     { id: id('acc_suresh_ins'), customerId: id('cust_suresh'), fipId: 'HDFC-LIFE-FIP', fiType: 'INSURANCE_POLICIES', accType: 'INSURANCE', linkRefNumber: id('LNK-INS-7707'), maskedAccNumber: 'POL-XXXX7707', ifscCode: null, branch: 'HDFC Ergo Nagpur', openingBalancePaise: 0n, currentBalancePaise: 0n, metadataJson: {} },
-  ]);
+  ];
+  await db.insert(mockAccounts).values(seededAccounts);
+
+  for (const cust of seededCustomers) {
+    const custAccs = seededAccounts.filter((a) => a.customerId === cust.id);
+    await indexCustomerIdentifiers(db, workspaceId, cust, custAccs);
+  }
 
   const allTxns = [
     ...aaravHdfc.rows, ...aaravIcici.rows, ...priyaAxis.rows, ...priyaSbi.rows,
@@ -293,7 +304,7 @@ export async function seedDatabase(db: AppDatabase, port = Number(process.env.PO
     .insert(workspaces)
     .values({
       id: DEFAULT_WORKSPACE_ID,
-      name: 'OpenSetu Default Sandbox',
+      name: 'Trestle Default Sandbox',
       description: 'Built-in default workspace',
       clientId: DEFAULT_CLIENT_ID,
       clientSecretHash: sha256Hex(DEFAULT_CLIENT_SECRET),
@@ -347,7 +358,7 @@ export async function seedDatabase(db: AppDatabase, port = Number(process.env.PO
   ];
   for (let i = 1; i <= 10; i++) {
     const num = String(i).padStart(7, '0');
-    ifscRows.push({ ifscCode: `OPEN${num}`, bankName: 'OpenSetu Sandbox Bank', branch: `Virtual Branch ${i}`, city: 'Bengaluru', state: 'Karnataka', micr: `560999${String(i).padStart(3, '0')}` });
+    ifscRows.push({ ifscCode: `OPEN${num}`, bankName: 'Trestle Sandbox Bank', branch: `Virtual Branch ${i}`, city: 'Bengaluru', state: 'Karnataka', micr: `560999${String(i).padStart(3, '0')}` });
   }
   for (const row of ifscRows) {
     await db.insert(ifscDirectory).values(row).onConflictDoNothing();
@@ -372,6 +383,9 @@ export async function seedDatabase(db: AppDatabase, port = Number(process.env.PO
 }
 
 export async function resetWorkspaceData(db: AppDatabase, workspaceId: string): Promise<void> {
+  await db.delete(worldCausalEvents).where(eq(worldCausalEvents.workspaceId, workspaceId));
+  await db.delete(clearingTransfers).where(eq(clearingTransfers.workspaceId, workspaceId));
+  await db.delete(entityIdentifiers).where(eq(entityIdentifiers.workspaceId, workspaceId));
   await db.delete(bureauPullLogs).where(eq(bureauPullLogs.workspaceId, workspaceId));
   await db.delete(bureauProfiles).where(eq(bureauProfiles.workspaceId, workspaceId));
   await db.delete(enachPresentments).where(eq(enachPresentments.workspaceId, workspaceId));
@@ -423,6 +437,7 @@ export async function resetWorkspaceData(db: AppDatabase, workspaceId: string): 
 export async function resetAllAndReseed(conn: DbConnection, port?: number): Promise<void> {
   await conn.execRawSql(`
     TRUNCATE TABLE
+      world_causal_events, clearing_transfers, entity_identifiers,
       bureau_pull_logs, bureau_profiles, enach_presentments, enach_mandates,
       payouts, payout_fund_accounts, payout_contacts, payout_treasury_accounts,
       upi_refunds, upi_collects, digilocker_requests, reverse_penny_drops,

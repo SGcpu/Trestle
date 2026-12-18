@@ -1,6 +1,6 @@
 import type { FastifyRequest, FastifyReply } from 'fastify';
 import { eq, and, gt } from 'drizzle-orm';
-import { OpenSetuError, ERROR_CODES } from '@opensetu/shared';
+import { TrestleError, ERROR_CODES } from '@trestle/shared';
 import type { AppDatabase } from '../db/client.js';
 import { workspaces, authTokens } from '../db/schema.js';
 import { DEFAULT_WORKSPACE_ID, sha256Hex } from '../db/seed.js';
@@ -28,7 +28,7 @@ export async function authenticateRequest(
   if (authHeader && authHeader.startsWith('Bearer ')) {
     const token = authHeader.slice('Bearer '.length).trim();
     if (!token) {
-      throw new OpenSetuError(401, ERROR_CODES.UNAUTHORIZED, 'Empty Bearer token');
+      throw new TrestleError(401, ERROR_CODES.UNAUTHORIZED, 'Empty Bearer token');
     }
     const tokenHash = sha256Hex(token);
     const rows = await db
@@ -39,7 +39,7 @@ export async function authenticateRequest(
       .limit(1);
 
     if (rows.length === 0) {
-      throw new OpenSetuError(401, ERROR_CODES.UNAUTHORIZED, 'Invalid or expired Bearer token');
+      throw new TrestleError(401, ERROR_CODES.UNAUTHORIZED, 'Invalid or expired Bearer token');
     }
     request.workspace = rows[0].workspace;
     return rows[0].workspace;
@@ -63,14 +63,14 @@ export async function authenticateRequest(
       .limit(1);
 
     if (rows.length === 0) {
-      throw new OpenSetuError(401, ERROR_CODES.UNAUTHORIZED, 'Invalid API credentials');
+      throw new TrestleError(401, ERROR_CODES.UNAUTHORIZED, 'Invalid API credentials');
     }
     request.workspace = rows[0];
     return rows[0];
   }
 
-  if (options.allowConsoleBypass && request.headers['x-opensetu-console'] === '1') {
-    const requestedWsId = (request.headers['x-opensetu-workspace-id'] as string | undefined)?.trim();
+  if (options.allowConsoleBypass && request.headers['x-trestle-console'] === '1') {
+    const requestedWsId = (request.headers['x-trestle-workspace-id'] as string | undefined)?.trim();
     const targetId = requestedWsId || DEFAULT_WORKSPACE_ID;
     let rows = await db
       .select()
@@ -90,7 +90,7 @@ export async function authenticateRequest(
     }
   }
 
-  throw new OpenSetuError(
+  throw new TrestleError(
     401,
     ERROR_CODES.UNAUTHORIZED,
     'Missing authentication. Provide Bearer token or x-client-id, x-client-secret, and x-product-instance-id headers.',

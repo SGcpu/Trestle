@@ -17,7 +17,7 @@ export interface DbConnection {
 }
 
 export async function createDbConnection(databaseUrl?: string): Promise<DbConnection> {
-  const url = databaseUrl || process.env.DATABASE_URL || 'pglite://./data/opensetu-pg';
+  const url = databaseUrl || process.env.DATABASE_URL || 'pglite://./data/trestle-pg';
 
   if (url.startsWith('postgres://') || url.startsWith('postgresql://')) {
     const pool = new pg.Pool({ connectionString: url });

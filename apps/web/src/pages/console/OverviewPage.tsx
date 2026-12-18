@@ -98,7 +98,7 @@ export function OverviewPage() {
 
   const credRows = [
     { label: 'Client ID (x-client-id)', value: ws.clientId },
-    { label: 'Client Secret (x-client-secret)', value: rotatedSecret || `${ws.clientSecretPreview} (default: sec_opensetu_dev_secret_01)` },
+    { label: 'Client Secret (x-client-secret)', value: rotatedSecret || `${ws.clientSecretPreview} (default: sec_trestle_dev_secret_01)` },
     { label: 'Product Instance ID (x-product-instance-id)', value: ws.productInstanceId },
     { label: 'Webhook Secret (HMAC-SHA256)', value: ws.webhookSecret },
   ];

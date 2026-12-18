@@ -1,0 +1,28 @@
+---
+title: Money-Out Payouts
+description: Virtual escrow treasury, IMPS/NEFT/RTGS/UPI rails, Composite Payouts, FIFO low-balance queue, and bank reversals.
+---
+
+# Money-Out Payouts
+
+<EndpointBadge method="GET" path="/api/v2/payouts/treasury" />
+<EndpointBadge method="POST" path="/api/v2/payouts/treasury/topup" />
+<EndpointBadge method="POST" path="/api/v2/payouts" />
+<EndpointBadge method="POST" path="/api/v2/sim/payouts/:id/reverse" />
+
+Each project starts with a **₹10,00,000.00** (`100000000` paise) virtual escrow treasury. You can send single-call **Composite Payouts** (`{ contact, fundAccount }`) with `Idempotency-Key` protection.
+
+## Rail Limits & Fees
+
+| Rail | Destination | Min / Max | Fee | Settlement |
+| :--- | :--- | :--- | :--- | :--- |
+| `UPI` | VPA | Max ₹1,00,000 | ₹0.00 | Instant |
+| `IMPS` | Bank Account | Max ₹5,00,000 | ₹5.00 | Instant |
+| `NEFT` | Bank Account | No limit | ₹2.00 | 2s delay |
+| `RTGS` | Bank Account | **Min ₹2,00,000** | ₹25.00 | Instant |
+
+## Magic Test Inputs & FIFO Queue
+
+- **Account ending `0000` or `fail@*`**: Transitions `PROCESSING -> FAILED` (`BENEFICIARY_ACCOUNT_CLOSED`) and refunds treasury atomically.
+- **Account ending `7777` or `reverse@*`**: Transitions `PROCESSING -> PROCESSED` (mints UTR), then **3 seconds later** auto-reverses (`REVERSED`, `BENEFICIARY_BANK_REJECTION`) and refunds treasury.
+- **Low Treasury Balance**: With `queueIfLowBalance: true` (default), payouts enter `QUEUED` and drain in FIFO order when `/api/v2/payouts/treasury/topup` adds funds.

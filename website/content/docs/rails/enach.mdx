@@ -1,0 +1,22 @@
+---
+title: NPCI eNACH Mandates
+description: High-value recurring mandates (up to ₹1 Cr), 20-char UMRNs, hosted ONMAGS auth, and Return vs. Reject batch presentments.
+---
+
+# NPCI eNACH / NACH Mandates
+
+<EndpointBadge method="POST" path="/api/v2/enach/mandates" />
+<EndpointBadge method="POST" path="/api/v2/sim/enach/mandates/:id/decide" />
+<EndpointBadge method="POST" path="/api/v2/enach/presentments" />
+<EndpointBadge method="GET" path="/api/v2/enach/presentments" />
+
+## 1. Initiate & Authorize (20-Char UMRN)
+
+Create a mandate via `POST /api/v2/enach/mandates` (up to ₹1,00,00,000.00) and open the hosted NPCI ONMAGS screen at `/sim/enach/:id` (NetBanking, Debit Card, or Sandbox eSign with `SIM-ESIGN-01` + OTP `123456`). Authorizing mints a **20-character UMRN** (`<BANK>701<DDMMYY><7-digits>`).
+
+## 2. Return vs. Reject Bounce Taxonomy
+
+- **Technical Rejects (`TECHNICAL_REJECT`)**: `21` (Inactive mandate), `26` (Amount > max), `28`/`29` (Outside validity dates).
+- **Capacity Returns (`CAPACITY_RETURN`)**: `04` (Insufficient Balance — also triggered organically in Connected World mode or accounts ending `0404`), `55` (Zero Balance).
+- **Intent Returns (`INTENT_RETURN`)**: `06` (Payment Stopped — accounts ending `0606`), `61` (Mandate Cancelled).
+- **Account Status Returns (`ACCOUNT_STATUS_RETURN`)**: `53`/`54` (Inoperative/Dormant), `68` (Blocked/Frozen — accounts ending `6868`).

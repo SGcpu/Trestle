@@ -4,7 +4,7 @@
 
 **Trestle is an offline developer and educational simulator.** It is **not** intended for production financial workloads, real payment processing, or storing real customer PII, Aadhaar/PAN numbers, or live bank credentials.
 
-All cryptographic keys (`opensetu-rs256-v1`), default workspace credentials (`cli_opensetu_dev_01`), and persona datasets are synthetic sandbox fixtures.
+All cryptographic keys (`trestle-rs256-v1`), default workspace credentials (`cli_trestle_dev_01`), and persona datasets are synthetic sandbox fixtures.
 
 ## Reporting a Vulnerability
 

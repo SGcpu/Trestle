@@ -22,7 +22,7 @@ describe('Phase 1 — Resilience, Idempotency & Webhook Outbox', () => {
     const res = await built.app.inject({
       method: 'PATCH',
       url: '/api/v2/workspaces/current',
-      headers: { 'x-opensetu-console': '1' },
+      headers: { 'x-trestle-console': '1' },
       payload: {
         webhookUrl: `${baseUrl}/api/v2/sim/webhook-sink/dev_sandbox_01`,
       },

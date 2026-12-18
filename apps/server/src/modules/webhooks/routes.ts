@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { desc, eq, and } from 'drizzle-orm';
-import { OpenSetuError, ERROR_CODES } from '@opensetu/shared';
+import { TrestleError, ERROR_CODES } from '@trestle/shared';
 import type { DbConnection } from '../../db/client.js';
 import { workspaces, webhookDeliveries, webhookSinkMessages } from '../../db/schema.js';
 import { authenticateRequest } from '../../middleware/auth.js';
@@ -44,7 +44,7 @@ export function registerWebhookRoutes(app: FastifyInstance, conn: DbConnection):
       .returning();
 
     if (!updated) {
-      throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'Webhook delivery not found');
+      throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'Webhook delivery not found');
     }
 
     return { delivery: updated };
@@ -56,10 +56,10 @@ export function registerWebhookRoutes(app: FastifyInstance, conn: DbConnection):
       allowConsoleBypass: true,
     });
     if (!ws.webhookUrl) {
-      throw new OpenSetuError(400, ERROR_CODES.VALIDATION_ERROR, 'Workspace webhookUrl is not configured');
+      throw new TrestleError(400, ERROR_CODES.VALIDATION_ERROR, 'Workspace webhookUrl is not configured');
     }
     const deliveryId = await enqueueWebhook(db, ws, 'TEST_PING', {
-      message: 'Hello from OpenSetu Webhook Engine',
+      message: 'Hello from Trestle Webhook Engine',
       pingAt: new Date().toISOString(),
     });
     return { deliveryId, targetUrl: ws.webhookUrl };
@@ -77,7 +77,7 @@ export function registerWebhookRoutes(app: FastifyInstance, conn: DbConnection):
         .limit(1);
 
       if (wsRows.length === 0) {
-        throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'Workspace not found');
+        throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'Workspace not found');
       }
 
       const ws = wsRows[0];
@@ -87,9 +87,9 @@ export function registerWebhookRoutes(app: FastifyInstance, conn: DbConnection):
           ? request.rawBody
           : JSON.stringify(request.body ?? {});
 
-      const timestamp = (request.headers['x-opensetu-timestamp'] as string) || '';
-      const signature = (request.headers['x-opensetu-signature'] as string) || '';
-      const eventId = (request.headers['x-opensetu-event-id'] as string) || null;
+      const timestamp = (request.headers['x-trestle-timestamp'] as string) || '';
+      const signature = (request.headers['x-trestle-signature'] as string) || '';
+      const eventId = (request.headers['x-trestle-event-id'] as string) || null;
 
       let eventType: string | null = null;
       try {

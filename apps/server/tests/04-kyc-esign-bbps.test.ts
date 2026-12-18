@@ -82,7 +82,7 @@ describe('Phase 4 — KYC, Offline IFSC, Mock eSign & BBPS', () => {
       headers: authHeaders,
     });
     expect(ifscRes.statusCode).toBe(200);
-    expect(ifscRes.json().ifsc.bankName).toBe('OpenSetu Sandbox Bank');
+    expect(ifscRes.json().ifsc.bankName).toBe('Trestle Sandbox Bank');
 
     // GSTIN
     const gstCancelled = await built.app.inject({

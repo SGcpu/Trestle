@@ -29,19 +29,19 @@ export function MissionControlPage() {
     return () => clearTimeout(t);
   }, [lastPulse]);
 
-  const clientId = workspace?.clientId || 'cli_opensetu_dev_01';
-  const piId = workspace?.productInstanceId || 'pi_opensetu_dev_01';
+  const clientId = workspace?.clientId || 'cli_trestle_dev_01';
+  const piId = workspace?.productInstanceId || 'pi_trestle_dev_01';
 
   const snippets: Record<SnippetLang, string> = {
     curl: `curl -X POST http://localhost:4000/api/v2/consents \\
   -H "Content-Type: application/json" \\
   -H "x-client-id: ${clientId}" \\
-  -H "x-client-secret: sec_opensetu_dev_secret_01" \\
+  -H "x-client-secret: sec_trestle_dev_secret_01" \\
   -H "x-product-instance-id: ${piId}" \\
   -d '{"vua":"9876543210@openaa","fiTypes":["DEPOSIT"],"purpose":{"code":"101","text":"Loan Underwriting"},"dataRange":{"from":"2026-01-01T00:00:00Z","to":"2026-12-31T23:59:59Z"}}'`,
-    ts: `import { OpenSetuClient } from './opensetu-client';
+    ts: `import { TrestleClient } from './trestle-client';
 
-const client = new OpenSetuClient({ baseUrl: 'http://localhost:4000' });
+const client = new TrestleClient({ baseUrl: 'http://localhost:4000' });
 const consent = await client.createConsent({
   vua: '9876543210@openaa',
   fiTypes: ['DEPOSIT', 'MUTUAL_FUNDS'],
@@ -49,9 +49,9 @@ const consent = await client.createConsent({
   dataRange: { from: '2026-01-01T00:00:00Z', to: '2026-12-31T23:59:59Z' },
 });
 console.log('Open Hosted Consent:', consent.hostedConsentUrl);`,
-    py: `from opensetu_client import OpenSetuClient
+    py: `from trestle_client import TrestleClient
 
-client = OpenSetuClient(base_url="http://localhost:4000")
+client = TrestleClient(base_url="http://localhost:4000")
 consent = client.create_consent(
     vua="9876543210@openaa",
     fi_types=["DEPOSIT", "GST"],
@@ -62,14 +62,14 @@ print("Hosted URL:", consent["hostedConsentUrl"])`,
     go: `req, _ := http.NewRequest("POST", "http://localhost:4000/api/v2/verify/reverse-penny-drop", bytes.NewBufferString(\`{"expectedName":"Aarav Deshmukh"}\`))
 req.Header.Set("Content-Type", "application/json")
 req.Header.Set("x-client-id", "${clientId}")
-req.Header.Set("x-client-secret", "sec_opensetu_dev_secret_01")
+req.Header.Set("x-client-secret", "sec_trestle_dev_secret_01")
 req.Header.Set("x-product-instance-id", "${piId}")
 resp, _ := http.DefaultClient.Do(req)`,
-    env: `OPENSETU_BASE_URL=http://localhost:4000
-OPENSETU_CLIENT_ID=${clientId}
-OPENSETU_CLIENT_SECRET=sec_opensetu_dev_secret_01
-OPENSETU_PRODUCT_INSTANCE_ID=${piId}
-OPENSETU_WEBHOOK_SECRET=${workspace?.webhookSecret || 'whsec_opensetu_dev_01'}`,
+    env: `TRESTLE_BASE_URL=http://localhost:4000
+TRESTLE_CLIENT_ID=${clientId}
+TRESTLE_CLIENT_SECRET=sec_trestle_dev_secret_01
+TRESTLE_PRODUCT_INSTANCE_ID=${piId}
+TRESTLE_WEBHOOK_SECRET=${workspace?.webhookSecret || 'whsec_trestle_dev_01'}`,
   };
 
   function copySnippet() {
@@ -257,13 +257,13 @@ OPENSETU_WEBHOOK_SECRET=${workspace?.webhookSecret || 'whsec_opensetu_dev_01'}`,
               href={`/api/v2/sdk/typescript?workspaceId=${encodeURIComponent(activeProjectId)}`}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs font-mono"
             >
-              <Download className="w-3.5 h-3.5 text-emerald-400" /> opensetu-client.ts
+              <Download className="w-3.5 h-3.5 text-emerald-400" /> trestle-client.ts
             </a>
             <a
               href={`/api/v2/sdk/python?workspaceId=${encodeURIComponent(activeProjectId)}`}
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs font-mono"
             >
-              <Download className="w-3.5 h-3.5 text-sky-400" /> opensetu_client.py
+              <Download className="w-3.5 h-3.5 text-sky-400" /> trestle_client.py
             </a>
             <a
               href={`/api/v2/export/postman?workspaceId=${encodeURIComponent(activeProjectId)}`}

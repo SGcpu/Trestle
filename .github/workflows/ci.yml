@@ -41,9 +41,9 @@ jobs:
       - run: pip install cryptography
       - run: npm ci
       - run: npm run build
-      - name: Start OpenSetu & Run Python Interop Smoke Check
+      - name: Start Trestle & Run Python Interop Smoke Check
         run: |
-          node apps/server/dist/index.js > /tmp/opensetu.log 2>&1 &
+          node apps/server/dist/index.js > /tmp/trestle.log 2>&1 &
           SRV_PID=$!
           trap "kill $SRV_PID || true" EXIT
           for i in $(seq 1 30); do

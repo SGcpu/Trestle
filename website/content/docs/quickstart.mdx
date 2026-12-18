@@ -26,10 +26,10 @@ Open **`http://localhost:4000`** to access **OpenBridge Mission Control**.
 | Header / Field | Value |
 | :--- | :--- |
 | **Base URL** | `http://localhost:4000` |
-| **`x-client-id`** | `cli_opensetu_dev_01` |
-| **`x-client-secret`** | `sec_opensetu_dev_secret_01` |
-| **`x-product-instance-id`** | `pi_opensetu_dev_01` |
-| **`webhookSecret` (HMAC-SHA256)** | `whsec_opensetu_dev_01` |
+| **`x-client-id`** | `cli_trestle_dev_01` |
+| **`x-client-secret`** | `sec_trestle_dev_secret_01` |
+| **`x-product-instance-id`** | `pi_trestle_dev_01` |
+| **`webhookSecret` (HMAC-SHA256)** | `whsec_trestle_dev_01` |
 | **Sandbox OTP** | `123456` |
 
 ## 3. Fire Your First Requests
@@ -41,9 +41,9 @@ Open **`http://localhost:4000`** to access **OpenBridge Mission Control**.
 ```bash
 curl -X POST http://localhost:4000/api/v2/consents \
   -H "Content-Type: application/json" \
-  -H "x-client-id: cli_opensetu_dev_01" \
-  -H "x-client-secret: sec_opensetu_dev_secret_01" \
-  -H "x-product-instance-id: pi_opensetu_dev_01" \
+  -H "x-client-id: cli_trestle_dev_01" \
+  -H "x-client-secret: sec_trestle_dev_secret_01" \
+  -H "x-product-instance-id: pi_trestle_dev_01" \
   -d '{
     "vua": "9876543210@openaa",
     "fiTypes": ["DEPOSIT", "MUTUAL_FUNDS"],
@@ -59,9 +59,9 @@ curl -X POST http://localhost:4000/api/v2/consents \
 ```bash
 curl -X POST http://localhost:4000/api/v2/payments/qr \
   -H "Content-Type: application/json" \
-  -H "x-client-id: cli_opensetu_dev_01" \
-  -H "x-client-secret: sec_opensetu_dev_secret_01" \
-  -H "x-product-instance-id: pi_opensetu_dev_01" \
+  -H "x-client-id: cli_trestle_dev_01" \
+  -H "x-client-secret: sec_trestle_dev_secret_01" \
+  -H "x-product-instance-id: pi_trestle_dev_01" \
   -d '{
     "payeeVpa": "merchant@openupi",
     "payeeName": "Trestle Store",

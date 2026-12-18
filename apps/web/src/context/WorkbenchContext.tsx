@@ -42,6 +42,8 @@ export interface WorkspaceSummary {
   productInstanceId: string;
   webhookSecret: string;
   webhookUrl: string | null;
+  worldMode?: 'CONNECTED' | 'CLASSIC_STUB';
+  virtualNow?: string;
   requestCount?: number;
   webhookCount?: number;
 }
@@ -61,6 +63,7 @@ interface WorkbenchContextValue {
   lastPulse: TopologyPulse | null;
   sseConnected: boolean;
   webhookTick: number;
+  mcpTick: number;
   drawerOpen: boolean;
   setDrawerOpen: (open: boolean) => void;
   activeTab: WorkbenchTab;
@@ -75,7 +78,7 @@ const WorkbenchContext = createContext<WorkbenchContextValue | null>(null);
 
 export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    const saved = localStorage.getItem('opensetu-theme');
+    const saved = localStorage.getItem('trestle-theme');
     return saved === 'light' ? 'light' : 'dark';
   });
 
@@ -87,6 +90,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
   const [lastPulse, setLastPulse] = useState<TopologyPulse | null>(null);
   const [sseConnected, setSseConnected] = useState(false);
   const [webhookTick, setWebhookTick] = useState(0);
+  const [mcpTick, setMcpTick] = useState(0);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<WorkbenchTab>('logs');
@@ -95,7 +99,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('opensetu-theme', theme);
+    localStorage.setItem('trestle-theme', theme);
   }, [theme]);
 
   const toggleTheme = useCallback(() => {
@@ -187,6 +191,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
 
     es.addEventListener('webhook.delivery', () => setWebhookTick((t) => t + 1));
     es.addEventListener('webhook.sink', () => setWebhookTick((t) => t + 1));
+    es.addEventListener('mcp.tool_call', () => setMcpTick((t) => t + 1));
 
     return () => {
       es.close();
@@ -225,6 +230,7 @@ export function WorkbenchProvider({ children }: { children: ReactNode }) {
         lastPulse,
         sseConnected,
         webhookTick,
+        mcpTick,
         drawerOpen,
         setDrawerOpen,
         activeTab,

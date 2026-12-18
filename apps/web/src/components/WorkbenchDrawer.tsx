@@ -30,6 +30,12 @@ interface InspectorData {
   object: unknown;
   relatedRequests: ApiLogEntry[];
   relatedWebhooks: Array<{ id: string; eventType: string; status: string; createdAt: string }>;
+  causalEvents?: Array<{
+    id: string;
+    triggerEvent: string;
+    sideEffectsJson: Array<{ target: string; action: string; summary: string; delta?: string }>;
+    effectiveAt: string;
+  }>;
 }
 
 export function WorkbenchDrawer() {
@@ -121,9 +127,9 @@ export function WorkbenchDrawer() {
   function copyCurl(log: ApiLogEntry) {
     const cmd = [
       `curl -X ${log.method} "http://localhost:4000${log.path}"`,
-      `  -H "x-client-id: cli_opensetu_dev_01"`,
-      `  -H "x-client-secret: sec_opensetu_dev_secret_01"`,
-      `  -H "x-product-instance-id: pi_opensetu_dev_01"`,
+      `  -H "x-client-id: cli_trestle_dev_01"`,
+      `  -H "x-client-secret: sec_trestle_dev_secret_01"`,
+      `  -H "x-product-instance-id: pi_trestle_dev_01"`,
       log.requestBodyText ? `  -H "Content-Type: application/json" \\\n  -d '${log.requestBodyText}'` : '',
     ]
       .filter(Boolean)
@@ -377,7 +383,7 @@ export function WorkbenchDrawer() {
                 <input
                   value={inspectorInput}
                   onChange={(e) => setInspectorInput(e.target.value)}
-                  placeholder="Enter any object ID (cns_*, fis_*, qr_*, pay_*, rpd_*, mnd_*, esg_*, dl_*, col_*, ref_*)"
+                  placeholder="Enter any object ID (cns_*, fis_*, qr_*, pay_*, pout_*, enm_*, prs_*, bur_*, rpd_*, mnd_*, esg_*, dl_*, ref_*)"
                   className="flex-1 px-3 py-1.5 rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] font-mono text-xs"
                 />
                 <button
@@ -424,6 +430,30 @@ export function WorkbenchDrawer() {
                   <pre className="p-2.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-subtle)] font-mono text-[11px] overflow-x-auto max-h-36">
                     {JSON.stringify(inspectorData.object, null, 2)}
                   </pre>
+
+                  {inspectorData.causalEvents && inspectorData.causalEvents.length > 0 && (
+                    <div className="space-y-1.5">
+                      <div className="text-[10px] uppercase tracking-wider text-cyan-400 font-semibold">
+                        Downstream Causal Ripples ({inspectorData.causalEvents.length})
+                      </div>
+                      {inspectorData.causalEvents.map((ce) => (
+                        <div
+                          key={ce.id}
+                          className="p-2 rounded-lg bg-cyan-500/5 border border-cyan-500/25 space-y-1"
+                        >
+                          <div className="font-mono text-[11px] text-cyan-300">{ce.triggerEvent}</div>
+                          {ce.sideEffectsJson.map((se, idx) => (
+                            <div key={idx} className="text-[11px] text-[var(--text-secondary)] flex items-center justify-between gap-2">
+                              <span>
+                                <code className="font-mono text-emerald-400">{se.action}</code> · {se.summary}
+                              </span>
+                              {se.delta && <span className="font-mono text-amber-300 shrink-0">{se.delta}</span>}
+                            </div>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

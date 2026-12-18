@@ -12,7 +12,7 @@ Trestle lets you test multiple FinTech applications concurrently against one loc
 Each project has its own `workspaceId`, `clientId`, `clientSecret`, `productInstanceId`, `webhookSecret`, `webhookUrl`, chaos settings, logs, consents, QRs, and seeded personas.
 
 - **API Callers:** Pass `x-client-id`, `x-client-secret`, and `x-product-instance-id` (or `Authorization: Bearer <token>`) to automatically route into that project.
-- **OpenBridge Console:** Use the top-bar Project Switcher (sends `x-opensetu-workspace-id` with console requests, or `?workspaceId=...` on browser asset URLs).
+- **OpenBridge Console:** Use the top-bar Project Switcher (sends `x-trestle-workspace-id` with console requests, or `?workspaceId=...` on browser asset URLs).
 
 ## Project Management Endpoints
 

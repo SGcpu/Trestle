@@ -1,0 +1,28 @@
+---
+title: Synthetic Credit Bureau
+description: Consent-gated CIBIL, Experian, and CRIF reports linked to all 8 personas with 36-month DPD grids and live BRE overrides.
+---
+
+# Synthetic Credit Bureau (CIBIL / Experian / CRIF)
+
+<EndpointBadge method="POST" path="/api/v2/bureau/report" />
+<EndpointBadge method="GET" path="/api/v2/bureau/profiles" />
+<EndpointBadge method="PUT" path="/api/v2/bureau/profiles/:pan" />
+
+Every `POST /api/v2/bureau/report` request requires a `consent` object (`purpose`, `consentText`, `consentTimestamp`) or returns `400 CONSENT_REQUIRED`.
+
+## Seeded Persona Scores
+
+| Persona | PAN | Score | Band |
+| :--- | :--- | :--- | :--- |
+| Aarav Deshmukh | `ABCPD1234E` | `782` | `PRIME` |
+| Priya Nair | `ABCPN5678K` | `744` | `PRIME` |
+| Rohan Kulkarni | `ABCPK9012M` | `595` | `SUBPRIME` |
+| Meera Joshi | `ABCPJ3456P` | `-1` | `NTC` |
+| Vikram Yadav | `ABCPY7812R` | `-1` | `NTC` |
+| Ananya Singhania | `ABCPS4411L` | `818` | `SUPER_PRIME` |
+| Karan Verma | `ABCPV2299Q` | `612` | `NEAR_PRIME` |
+| Suresh Kulkarni | `ABCPK1122N` | `765` | `PRIME` |
+
+- **Magic PANs**: `*0000*` returns `-1` (`NTC`); `*5555*` returns `540` with `090` DPD.
+- **Live BRE Override**: Use `PUT /api/v2/bureau/profiles/:pan` or the `/bureau` slider to test your underwriting cutoff rules immediately.

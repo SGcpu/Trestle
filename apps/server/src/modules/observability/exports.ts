@@ -72,7 +72,7 @@ const ENDPOINTS: ExportEndpointDef[] = [
     name: 'Create Dynamic UPI QR',
     method: 'POST',
     path: '/api/v2/payments/qr',
-    body: { qrType: 'DYNAMIC', payeeVpa: 'merchant@openupi', payeeName: 'OpenSetu Coffee', amount: '499.00', note: 'Order 101' },
+    body: { qrType: 'DYNAMIC', payeeVpa: 'merchant@openupi', payeeName: 'Trestle Coffee', amount: '499.00', note: 'Order 101' },
     postmanTestScript: 'pm.collectionVariables.set("qrId", pm.response.json().id);',
     brunoPostScript: 'bru.setVar("qrId", res.body.id);',
   },
@@ -265,7 +265,7 @@ export function registerExportRoutes(app: FastifyInstance): void {
 
     const collection = {
       info: {
-        name: `OpenSetu — ${ws.name}`,
+        name: `Trestle — ${ws.name}`,
         schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
       },
       variable: [
@@ -288,7 +288,7 @@ export function registerExportRoutes(app: FastifyInstance): void {
     };
 
     return reply
-      .header('content-disposition', `attachment; filename="opensetu-${ws.id}.postman_collection.json"`)
+      .header('content-disposition', `attachment; filename="trestle-${ws.id}.postman_collection.json"`)
       .type('application/json')
       .send(collection);
   });
@@ -326,7 +326,7 @@ export function registerExportRoutes(app: FastifyInstance): void {
 
     const bruno = {
       version: '1',
-      name: `OpenSetu — ${ws.name}`,
+      name: `Trestle — ${ws.name}`,
       type: 'collection',
       items,
       environments: [
@@ -351,7 +351,7 @@ export function registerExportRoutes(app: FastifyInstance): void {
     };
 
     return reply
-      .header('content-disposition', `attachment; filename="opensetu-${ws.id}.bruno.json"`)
+      .header('content-disposition', `attachment; filename="trestle-${ws.id}.bruno.json"`)
       .type('application/json')
       .send(bruno);
   });

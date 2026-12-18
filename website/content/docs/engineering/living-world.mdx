@@ -1,0 +1,21 @@
+---
+title: Living World Engine & Snapshots
+description: Unified Identity Graph, Double-Entry ClearingHouse, Causal Propagation DAG, Financial DNA Synthesizer, Virtual Clock, and CI/CD Snapshots.
+---
+
+# Living Financial World Engine & Snapshots
+
+In **Connected World Mode** (`worldMode: "CONNECTED"`, default), all Trestle rails share one causally consistent financial graph:
+
+1. **Unified Identity Graph (`entity_identifiers`)**: `PAN`, `MOBILE`, `VUA`, `VPA` (`aarav@openupi`), `ACCOUNT_IFSC`, `GSTIN`, and `PRAN` resolve to the same live persona while preserving Tier-1 magic fault inputs.
+2. **Double-Entry `ClearingHouse`**: UPI payments, refunds, payouts, eNACH presentments, penny-drops, and BBPS bill payments check real balances (organically failing with `U30` or `04`) and post atomic `BIGINT` paise ledger entries with matching UTRs.
+3. **Causal Propagation DAG**:
+   - `loan_disbursal` Payout → appends an `ACTIVE PERSONAL_LOAN` tradeline to Bureau.
+   - eNACH Return (`04`/`06`/`55`/`61`) → posts ₹590 `ACH RTN CHG` bank fee, escalates Bureau DPD (`000 -> 030`), and drops Credit Score.
+   - `CREDIT_UNDERWRITING` Bureau Pull → appends Hard Enquiry.
+4. **Financial DNA Synthesizer & Virtual Clock**:
+   - `POST /api/v2/world/personas/synthesize`: Generate constraint-solved custom personas (`SALARIED`, `MSME`, `GIG`, `RETIREE`) with 12m ledgers, eNACH UMRNs, SIPs, and correlated GST returns.
+   - `POST /api/v2/world/clock/advance`: Fast-forward `+1d / +7d / +1m` to execute salaries, eNACH EMIs, MF SIPs, and Bureau rollovers.
+5. **State Snapshots (`trestle.snapshot.v1`)**:
+   - `GET /api/v2/snapshots/export` & `POST /api/v2/snapshots/import?mode=replace|new_project`
+   - Boot directly from a fixture via `--seed ./fixtures/trestle-seed.json` or `TRESTLE_SEED_FILE`.

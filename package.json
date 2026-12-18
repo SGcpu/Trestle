@@ -13,6 +13,7 @@
     "start": "npm --workspace=apps/server run start",
     "typecheck": "npm --workspace=packages/shared run build && npm --workspace=apps/server run typecheck && npm --workspace=apps/web run typecheck",
     "test": "npm --workspace=apps/server run test",
+    "mcp": "npm --workspace=apps/server run mcp",
     "test:interop": "python scripts/verify-rebit-interop.py"
   },
   "devDependencies": {

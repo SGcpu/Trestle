@@ -7,9 +7,9 @@ import { z } from 'zod';
 import {
   AuthTokenRequestSchema,
   WorkspaceUpdateSchema,
-  OpenSetuError,
+  TrestleError,
   ERROR_CODES,
-} from '@opensetu/shared';
+} from '@trestle/shared';
 import type { DbConnection } from '../../db/client.js';
 import { workspaces, authTokens, apiRequestLogs, webhookDeliveries } from '../../db/schema.js';
 import {
@@ -37,6 +37,8 @@ function serializeWorkspace(ws: WorkspaceRow) {
     latencyMs: ws.latencyMs,
     chaosRate: Number(ws.chaosRate),
     fastForwardPreDebit: ws.fastForwardPreDebit,
+    worldMode: ws.worldMode,
+    virtualNow: ws.virtualNow.toISOString(),
     createdAt: ws.createdAt.toISOString(),
     updatedAt: ws.updatedAt.toISOString(),
   };
@@ -60,7 +62,7 @@ export function registerWorkspaceRoutes(app: FastifyInstance, conn: DbConnection
       .limit(1);
 
     if (rows.length === 0) {
-      throw new OpenSetuError(401, ERROR_CODES.UNAUTHORIZED, 'Invalid clientID or secret');
+      throw new TrestleError(401, ERROR_CODES.UNAUTHORIZED, 'Invalid clientID or secret');
     }
 
     const token = `ost_${crypto.randomBytes(24).toString('hex')}`;
@@ -107,6 +109,9 @@ export function registerWorkspaceRoutes(app: FastifyInstance, conn: DbConnection
     if (body.chaosRate !== undefined) updates.chaosRate = String(body.chaosRate);
     if (body.fastForwardPreDebit !== undefined) {
       updates.fastForwardPreDebit = body.fastForwardPreDebit;
+    }
+    if (body.worldMode !== undefined) {
+      updates.worldMode = body.worldMode;
     }
 
     const [updated] = await db
@@ -248,7 +253,7 @@ export function registerWorkspaceRoutes(app: FastifyInstance, conn: DbConnection
       .returning();
 
     if (!updated) {
-      throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'Project not found');
+      throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'Project not found');
     }
     return { project: serializeWorkspace(updated) };
   });
@@ -256,7 +261,7 @@ export function registerWorkspaceRoutes(app: FastifyInstance, conn: DbConnection
   app.delete<{ Params: { id: string } }>('/api/v2/projects/:id', async (request) => {
     const targetId = request.params.id;
     if (targetId === DEFAULT_WORKSPACE_ID) {
-      throw new OpenSetuError(
+      throw new TrestleError(
         409,
         ERROR_CODES.CANNOT_DELETE_LAST_PROJECT,
         'Cannot delete the built-in default workspace.',
@@ -265,7 +270,7 @@ export function registerWorkspaceRoutes(app: FastifyInstance, conn: DbConnection
 
     const allWs = await db.select({ id: workspaces.id }).from(workspaces);
     if (allWs.length <= 1) {
-      throw new OpenSetuError(
+      throw new TrestleError(
         409,
         ERROR_CODES.CANNOT_DELETE_LAST_PROJECT,
         'Cannot delete the last remaining project.',
@@ -278,7 +283,7 @@ export function registerWorkspaceRoutes(app: FastifyInstance, conn: DbConnection
       .returning();
 
     if (!deleted) {
-      throw new OpenSetuError(404, ERROR_CODES.NOT_FOUND, 'Project not found');
+      throw new TrestleError(404, ERROR_CODES.NOT_FOUND, 'Project not found');
     }
 
     const esignWsDir = path.resolve(process.env.ESIGN_DIR || './data/esign', targetId);
