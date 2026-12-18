@@ -15,7 +15,7 @@ const config = {
   ...(isStaticExport ? { output: 'export', trailingSlash: true } : {}),
   ...(basePath ? { basePath } : {}),
   experimental: {
-    optimizePackageImports: ['lucide-react', 'motion'],
+    optimizePackageImports: ['lucide-react'],
   },
   images: {
     unoptimized: true,

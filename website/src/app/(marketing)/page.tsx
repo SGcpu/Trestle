@@ -1,40 +1,40 @@
 import React from 'react';
 import dynamic from 'next/dynamic';
-import { HeroSection } from '@/components/marketing/HeroSection';
-import { InteractiveWorkbenchHero } from '@/components/marketing/InteractiveWorkbenchHero';
-import { ProofMetricsBar } from '@/components/marketing/ProofMetricsBar';
-import { ComplianceCalloutBanner } from '@/components/marketing/ComplianceCalloutBanner';
-import { FinalCtaSection } from '@/components/marketing/FinalCtaSection';
+import { HeroBentoSection } from '@/components/marketing/HeroBentoSection';
+import { ProtocolMarquee } from '@/components/marketing/ProtocolMarquee';
+import { RailsCatalogSection } from '@/components/marketing/RailsCatalogSection';
 
-const ScrollytellingRails = dynamic(() =>
-  import('@/components/marketing/ScrollytellingRails').then((m) => m.ScrollytellingRails),
+const AlabasterPersonaSheet = dynamic(() =>
+  import('@/components/marketing/AlabasterPersonaSheet').then(
+    (m) => m.AlabasterPersonaSheet,
+  ),
 );
-const SpotlightBentoGrid = dynamic(() =>
-  import('@/components/marketing/SpotlightBentoGrid').then((m) => m.SpotlightBentoGrid),
+const StickyProcessSection = dynamic(() =>
+  import('@/components/marketing/StickyProcessSection').then(
+    (m) => m.StickyProcessSection,
+  ),
 );
-const CryptoVisualizerSection = dynamic(() =>
-  import('@/components/marketing/CryptoVisualizerSection').then((m) => m.CryptoVisualizerSection),
+const ComparisonAndProofSection = dynamic(() =>
+  import('@/components/marketing/ComparisonAndProofSection').then(
+    (m) => m.ComparisonAndProofSection,
+  ),
 );
-const PersonaExplorerSection = dynamic(() =>
-  import('@/components/marketing/PersonaExplorerSection').then((m) => m.PersonaExplorerSection),
-);
-const ConnectIn60sSection = dynamic(() =>
-  import('@/components/marketing/ConnectIn60sSection').then((m) => m.ConnectIn60sSection),
+const ClosingCtaSection = dynamic(() =>
+  import('@/components/marketing/ClosingCtaSection').then(
+    (m) => m.ClosingCtaSection,
+  ),
 );
 
 export default function HomePage() {
   return (
     <>
-      <HeroSection />
-      <InteractiveWorkbenchHero />
-      <ProofMetricsBar />
-      <ScrollytellingRails />
-      <SpotlightBentoGrid />
-      <CryptoVisualizerSection />
-      <PersonaExplorerSection />
-      <ConnectIn60sSection />
-      <ComplianceCalloutBanner />
-      <FinalCtaSection />
+      <HeroBentoSection />
+      <ProtocolMarquee />
+      <RailsCatalogSection />
+      <AlabasterPersonaSheet />
+      <StickyProcessSection />
+      <ComparisonAndProofSection />
+      <ClosingCtaSection />
     </>
   );
 }
