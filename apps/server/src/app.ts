@@ -28,6 +28,13 @@ import { registerCryptoPlaygroundRoutes } from './modules/crypto/routes.js';
 import { registerObservabilityRoutes } from './modules/observability/routes.js';
 import { registerExportRoutes } from './modules/observability/exports.js';
 import { registerDxRoutes } from './modules/dx/routes.js';
+import { registerSnapshotRoutes } from './modules/snapshots/routes.js';
+import { registerPayoutRoutes } from './modules/payouts/routes.js';
+import { processPayouts } from './modules/payouts/worker.js';
+import { registerEnachRoutes } from './modules/enach/routes.js';
+import { registerBureauRoutes } from './modules/bureau/routes.js';
+import { importWorkspaceSnapshot } from './modules/snapshots/service.js';
+import { DEFAULT_WORKSPACE_ID } from './db/seed.js';
 import { extractResourceId, inferRailFromPath, observabilityHub } from './modules/observability/hub.js';
 import { apiRequestLogs } from './db/schema.js';
 import { startBackgroundWorker, type WorkerHandle } from './workers/engine.js';
@@ -41,12 +48,14 @@ export interface BuildAppOptions {
   enableWorker?: boolean;
   mountFrontend?: boolean;
   logger?: boolean;
+  seedFile?: string;
 }
 
 export interface BuiltApp {
   app: FastifyInstance;
   conn: DbConnection;
   worker?: WorkerHandle;
+  seedSummary?: string;
   close: () => Promise<void>;
 }
 
@@ -55,6 +64,16 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltApp>
   const conn = await createDbConnection(options.databaseUrl);
   await runMigrations(conn);
   await seedDatabase(conn.db, port);
+
+  let seedSummary: string | undefined;
+  const seedFilePath = options.seedFile ?? process.env.TRESTLE_SEED_FILE;
+  if (seedFilePath && seedFilePath.trim().length > 0) {
+    const resolved = path.resolve(seedFilePath.trim());
+    const raw = fs.readFileSync(resolved, 'utf8');
+    const json = JSON.parse(raw);
+    const res = await importWorkspaceSnapshot(conn.db, DEFAULT_WORKSPACE_ID, json, 'replace');
+    seedSummary = `Loaded seed snapshot: ${seedFilePath.trim()} (${res.summary.personas} personas, ${res.summary.mandates} mandates)`;
+  }
 
   const app = Fastify({
     logger: options.logger ?? false,
@@ -144,6 +163,7 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltApp>
         urlPath.endsWith('/source-pdf') ||
         urlPath.endsWith('/signed-pdf') ||
         urlPath === '/api/v2/stream/events' ||
+        urlPath === '/api/v2/snapshots/export' ||
         urlPath.startsWith('/api/v2/sdk/') ||
         urlPath.startsWith('/api/v2/export/'));
     if (
@@ -368,6 +388,10 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltApp>
   registerCryptoPlaygroundRoutes(app, conn);
   registerObservabilityRoutes(app, conn);
   registerExportRoutes(app);
+  registerSnapshotRoutes(app, conn);
+  registerPayoutRoutes(app, conn);
+  registerEnachRoutes(app, conn);
+  registerBureauRoutes(app, conn);
   registerDxRoutes(app);
 
   if (options.mountFrontend) {
@@ -425,7 +449,12 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltApp>
   }
 
   const worker = options.enableWorker
-    ? startBackgroundWorker(conn, [processFiSessions, processDelayedUpiSettlements, processRpdRefunds])
+    ? startBackgroundWorker(conn, [
+        processFiSessions,
+        processDelayedUpiSettlements,
+        processRpdRefunds,
+        processPayouts,
+      ])
     : undefined;
 
   const close = async () => {
@@ -434,5 +463,5 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<BuiltApp>
     await conn.close();
   };
 
-  return { app, conn, worker, close };
+  return { app, conn, worker, seedSummary, close };
 }

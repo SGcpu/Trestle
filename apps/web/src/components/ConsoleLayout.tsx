@@ -24,6 +24,10 @@ import {
   Plus,
   Pencil,
   Trash2,
+  ArrowUpRight,
+  FileCheck2,
+  Gauge,
+  DatabaseBackup,
 } from 'lucide-react';
 import { useState } from 'react';
 import { apiFetch } from '../api';
@@ -46,12 +50,16 @@ const navGroups = [
       { to: '/upi', label: 'UPI, QR & AutoPay', icon: QrCode },
       { to: '/kyc', label: 'KYC, RPD & eSign', icon: UserCheck },
       { to: '/bbps', label: 'Bharat Connect (BBPS)', icon: Receipt },
+      { to: '/payouts', label: 'Payouts (Money-Out)', icon: ArrowUpRight },
+      { to: '/enach', label: 'eNACH Mandates', icon: FileCheck2 },
+      { to: '/bureau', label: 'Credit Bureau', icon: Gauge },
     ],
   },
   {
     title: 'DATA & RESILIENCE',
     items: [
       { to: '/personas', label: 'Personas & FIPs', icon: Users },
+      { to: '/snapshots', label: 'Snapshots (CI/CD)', icon: DatabaseBackup },
       { to: '/settings', label: 'Chaos & Settings', icon: Sliders },
     ],
   },

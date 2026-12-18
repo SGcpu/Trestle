@@ -145,6 +145,27 @@ export class OpenSetuClient {
     return this.request('POST', '/api/v2/verify/pan', { pan, name });
   }
 
+  createPayout(input: {
+    mode: 'IMPS' | 'NEFT' | 'RTGS' | 'UPI';
+    amountInr: string;
+    contact: { name: string; contactType?: string };
+    fundAccount: { accountType: 'bank_account' | 'vpa'; bankAccountNumber?: string; bankIfsc?: string; vpaAddress?: string };
+  }) {
+    return this.request('POST', '/api/v2/payouts', input);
+  }
+
+  pullBureauReport(input: {
+    bureau: 'CIBIL' | 'EXPERIAN' | 'CRIF';
+    pan: string;
+    consent: { purpose: string; consentText: string; consentTimestamp: string };
+  }) {
+    return this.request('POST', '/api/v2/bureau/report', input);
+  }
+
+  exportSnapshot() {
+    return this.request('GET', '/api/v2/snapshots/export');
+  }
+
   verifyWebhookSignature(timestamp: string, rawBody: string, signature: string): boolean {
     const expected = crypto
       .createHmac('sha256', this.webhookSecret)
@@ -249,6 +270,24 @@ class OpenSetuClient:
 
     def verify_pan(self, pan: str, name: str = None):
         return self._req("POST", "/api/v2/verify/pan", {"pan": pan, "name": name})
+
+    def create_payout(self, mode: str, amount_inr: str, contact: dict, fund_account: dict):
+        return self._req("POST", "/api/v2/payouts", {
+            "mode": mode,
+            "amountInr": amount_inr,
+            "contact": contact,
+            "fundAccount": fund_account,
+        })
+
+    def pull_bureau_report(self, bureau: str, pan: str, consent: dict):
+        return self._req("POST", "/api/v2/bureau/report", {
+            "bureau": bureau,
+            "pan": pan,
+            "consent": consent,
+        })
+
+    def export_snapshot(self):
+        return self._req("GET", "/api/v2/snapshots/export")
 
     def verify_webhook_signature(self, timestamp: str, raw_body: str, signature: str) -> bool:
         expected = hmac.new(

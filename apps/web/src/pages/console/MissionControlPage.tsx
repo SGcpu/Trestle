@@ -130,6 +130,9 @@ OPENSETU_WEBHOOK_SECRET=${workspace?.webhookSecret || 'whsec_opensetu_dev_01'}`,
   const railNodes = [
     { id: 'AA', title: 'Account Aggregator', sub: 'ReBIT v2.0 + ECDH', to: '/aa' },
     { id: 'UPI', title: 'UPI & Settlements', sub: 'QR · Collect · RPD · AutoPay', to: '/upi' },
+    { id: 'PAYOUTS', title: 'Money-Out Payouts', sub: 'IMPS · NEFT · RTGS · FIFO Queue', to: '/payouts' },
+    { id: 'ENACH', title: 'NPCI eNACH', sub: 'UMRN · ONMAGS · Batch Debit', to: '/enach' },
+    { id: 'BUREAU', title: 'Credit Bureau', sub: 'CIBIL · Experian · CRIF · DPD', to: '/bureau' },
     { id: 'KYC', title: 'KYC & eSign', sub: 'PAN · PennyDrop · DigiLocker', to: '/kyc' },
     { id: 'BBPS', title: 'Bharat Connect', sub: '10 Billers · Fetch & Pay', to: '/bbps' },
   ];

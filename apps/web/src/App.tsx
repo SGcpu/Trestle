@@ -8,12 +8,17 @@ import { PersonasPage } from './pages/console/PersonasPage';
 import { CryptoPlaygroundPage } from './pages/console/CryptoPlaygroundPage';
 import { WebhooksPage } from './pages/console/WebhooksPage';
 import { SimulatorsPage } from './pages/console/SimulatorsPage';
+import { PayoutsPage } from './pages/console/PayoutsPage';
+import { EnachPage } from './pages/console/EnachPage';
+import { BureauPage } from './pages/console/BureauPage';
+import { SnapshotsPage } from './pages/console/SnapshotsPage';
 import { ConsentFlow } from './pages/hosted/ConsentFlow';
 import { MockPayCheckout, MockPayScanner } from './pages/hosted/MockPay';
 import { MandateFlow } from './pages/hosted/MandateFlow';
 import { ESignFlow } from './pages/hosted/ESignFlow';
 import { RpdFlow } from './pages/hosted/RpdFlow';
 import { DigiLockerFlow } from './pages/hosted/DigiLockerFlow';
+import { EnachFlow } from './pages/hosted/EnachFlow';
 
 export function App() {
   return (
@@ -27,7 +32,11 @@ export function App() {
             <Route path="/upi" element={<SimulatorsPage defaultTab="UPI" />} />
             <Route path="/kyc" element={<SimulatorsPage defaultTab="KYC" />} />
             <Route path="/bbps" element={<SimulatorsPage defaultTab="BBPS" />} />
+            <Route path="/payouts" element={<PayoutsPage />} />
+            <Route path="/enach" element={<EnachPage />} />
+            <Route path="/bureau" element={<BureauPage />} />
             <Route path="/personas" element={<PersonasPage />} />
+            <Route path="/snapshots" element={<SnapshotsPage />} />
             <Route path="/settings" element={<OverviewPage />} />
             <Route path="/crypto" element={<CryptoPlaygroundPage />} />
             <Route path="/webhooks" element={<WebhooksPage />} />
@@ -41,6 +50,7 @@ export function App() {
           <Route path="/sim/upi/mandate/:id" element={<MandateFlow />} />
           <Route path="/sim/digilocker/:id" element={<DigiLockerFlow />} />
           <Route path="/sim/esign/:id" element={<ESignFlow />} />
+          <Route path="/sim/enach/:id" element={<EnachFlow />} />
         </Routes>
       </BrowserRouter>
     </WorkbenchProvider>

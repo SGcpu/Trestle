@@ -59,6 +59,10 @@ export function buildOpenApiSpec(serverUrl: string) {
       { name: 'UPI & Settlements' },
       { name: 'KYC, RPD & eSign' },
       { name: 'Bharat Connect (BBPS)' },
+      { name: 'Money-Out Payouts' },
+      { name: 'NPCI eNACH Mandates' },
+      { name: 'Credit Bureau (CIC)' },
+      { name: 'State Snapshots' },
       { name: 'Webhooks & Observability' },
     ],
     paths: {
@@ -358,6 +362,59 @@ export function buildOpenApiSpec(serverUrl: string) {
       },
       '/api/v2/webhooks/test-ping': {
         post: { tags: ['Webhooks & Observability'], summary: 'Send Test Ping webhook', responses: { '200': okJson('Ping queued') } },
+      },
+      '/api/v2/payouts/treasury': {
+        get: { tags: ['Money-Out Payouts'], summary: 'Get virtual treasury balance', responses: { '200': okJson('Treasury balance') } },
+      },
+      '/api/v2/payouts/treasury/topup': {
+        post: { tags: ['Money-Out Payouts'], summary: 'Top up virtual treasury balance & drain FIFO queue', responses: { '200': okJson('Treasury updated') } },
+      },
+      '/api/v2/payouts/contacts': {
+        get: { tags: ['Money-Out Payouts'], summary: 'List payout contacts', responses: { '200': okJson('Contacts list') } },
+        post: { tags: ['Money-Out Payouts'], summary: 'Create payout contact', responses: { '201': okJson('Contact created') } },
+      },
+      '/api/v2/payouts/fund-accounts': {
+        get: { tags: ['Money-Out Payouts'], summary: 'List payout fund accounts', responses: { '200': okJson('Fund accounts list') } },
+        post: { tags: ['Money-Out Payouts'], summary: 'Create payout fund account', responses: { '201': okJson('Fund account created') } },
+      },
+      '/api/v2/payouts': {
+        get: { tags: ['Money-Out Payouts'], summary: 'List payouts', responses: { '200': okJson('Payouts list') } },
+        post: { tags: ['Money-Out Payouts'], summary: 'Create payout (fundAccountId or Composite)', responses: { '201': okJson('Payout created'), '422': errResponse } },
+      },
+      '/api/v2/payouts/{id}/cancel': {
+        post: { tags: ['Money-Out Payouts'], summary: 'Cancel QUEUED payout', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { '200': okJson('Payout cancelled') } },
+      },
+      '/api/v2/sim/payouts/{id}/reverse': {
+        post: { tags: ['Money-Out Payouts'], summary: 'Simulate bank reversal on PROCESSED payout', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { '200': okJson('Payout reversed') } },
+      },
+      '/api/v2/enach/mandates': {
+        get: { tags: ['NPCI eNACH Mandates'], summary: 'List eNACH mandates', responses: { '200': okJson('Mandates list') } },
+        post: { tags: ['NPCI eNACH Mandates'], summary: 'Create eNACH mandate', responses: { '201': okJson('Mandate initiated') } },
+      },
+      '/api/v2/sim/enach/mandates/{id}/decide': {
+        post: { tags: ['NPCI eNACH Mandates'], summary: 'Authorize or Reject eNACH mandate', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { '200': okJson('Mandate decided') } },
+      },
+      '/api/v2/enach/presentments': {
+        get: { tags: ['NPCI eNACH Mandates'], summary: 'List eNACH presentments & Return vs Reject analytics', responses: { '200': okJson('Presentments list') } },
+        post: { tags: ['NPCI eNACH Mandates'], summary: 'Execute single or batch eNACH presentment', responses: { '201': okJson('Presentments processed') } },
+      },
+      '/api/v2/bureau/report': {
+        post: { tags: ['Credit Bureau (CIC)'], summary: 'Pull synthetic CIBIL/Experian/CRIF credit report (consent required)', responses: { '200': okJson('Credit report'), '400': errResponse } },
+      },
+      '/api/v2/bureau/profiles': {
+        get: { tags: ['Credit Bureau (CIC)'], summary: 'List stored bureau profiles', responses: { '200': okJson('Profiles list') } },
+      },
+      '/api/v2/bureau/profiles/{pan}': {
+        put: { tags: ['Credit Bureau (CIC)'], summary: 'Live override bureau score & tradelines', parameters: [{ name: 'pan', in: 'path', required: true, schema: { type: 'string' } }], responses: { '200': okJson('Profile updated') } },
+      },
+      '/api/v2/bureau/pulls': {
+        get: { tags: ['Credit Bureau (CIC)'], summary: 'List bureau pull logs', responses: { '200': okJson('Pull logs') } },
+      },
+      '/api/v2/snapshots/export': {
+        get: { tags: ['State Snapshots'], summary: 'Export active workspace as trestle.snapshot.v1 JSON', responses: { '200': okJson('Snapshot JSON') } },
+      },
+      '/api/v2/snapshots/import': {
+        post: { tags: ['State Snapshots'], summary: 'Import trestle.snapshot.v1 JSON (mode=replace | new_project)', responses: { '200': okJson('Snapshot imported'), '400': errResponse } },
       },
     },
   };

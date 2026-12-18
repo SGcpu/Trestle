@@ -16,6 +16,10 @@ import {
   upiQrs,
   upiRefunds,
   webhookDeliveries,
+  payouts,
+  enachMandates,
+  enachPresentments,
+  bureauPullLogs,
 } from '../../db/schema.js';
 import { observabilityHub, type StreamEvent } from './hub.js';
 
@@ -333,6 +337,91 @@ export function registerObservabilityRoutes(app: FastifyInstance, conn: DbConnec
         currentStatus = r.status;
         object = serializeBigInts(r);
         lifecycleSteps = buildSteps([{ state: 'PROCESSED', label: 'Refund Processed' }], r.status, r.createdAt, r.createdAt);
+      }
+    } else if (id.startsWith('pout_')) {
+      const rows = await db.select().from(payouts).where(and(eq(payouts.id, id), eq(payouts.workspaceId, ws.id))).limit(1);
+      if (rows.length > 0) {
+        const p = rows[0];
+        resourceType = 'PAYOUT';
+        currentStatus = p.status;
+        object = serializeBigInts(p);
+        const terminal =
+          p.status === 'FAILED'
+            ? { state: 'FAILED', label: 'Beneficiary Failed (Refunded)' }
+            : p.status === 'REVERSED'
+              ? { state: 'REVERSED', label: 'Bank Reversed (Refunded)' }
+              : p.status === 'CANCELLED'
+                ? { state: 'CANCELLED', label: 'Cancelled' }
+                : { state: 'PROCESSED', label: 'Settled (UTR Minted)' };
+        lifecycleSteps = buildSteps(
+          [
+            ...(p.status === 'QUEUED' || p.status === 'CANCELLED'
+              ? [{ state: 'QUEUED', label: 'Queued (Low Balance)' }]
+              : []),
+            { state: 'PROCESSING', label: `Processing (${p.mode})` },
+            terminal,
+          ],
+          p.status,
+          p.createdAt,
+          p.reversedAt || p.processedAt || p.updatedAt,
+        );
+      }
+    } else if (id.startsWith('enm_')) {
+      const rows = await db.select().from(enachMandates).where(and(eq(enachMandates.id, id), eq(enachMandates.workspaceId, ws.id))).limit(1);
+      if (rows.length > 0) {
+        const m = rows[0];
+        resourceType = 'ENACH_MANDATE';
+        currentStatus = m.status;
+        object = serializeBigInts(m);
+        lifecycleSteps = buildSteps(
+          [
+            { state: 'INITIATED', label: 'Mandate Initiated' },
+            {
+              state: m.status === 'REJECTED' ? 'REJECTED' : 'ACTIVE',
+              label: m.status === 'REJECTED' ? 'Rejected by Customer' : `UMRN Active (${m.umrn || 'Pending'})`,
+            },
+            ...(m.status === 'SUSPENDED' || m.status === 'CANCELLED'
+              ? [{ state: m.status, label: `Mandate ${m.status}` }]
+              : []),
+          ],
+          m.status,
+          m.createdAt,
+          m.updatedAt,
+        );
+      }
+    } else if (id.startsWith('prs_')) {
+      const rows = await db.select().from(enachPresentments).where(and(eq(enachPresentments.id, id), eq(enachPresentments.workspaceId, ws.id))).limit(1);
+      if (rows.length > 0) {
+        const pr = rows[0];
+        resourceType = 'ENACH_PRESENTMENT';
+        currentStatus = pr.status;
+        object = serializeBigInts(pr);
+        lifecycleSteps = buildSteps(
+          [
+            { state: 'SUBMITTED', label: `Batch ${pr.batchId}` },
+            {
+              state: pr.status,
+              label: pr.npciCode ? `${pr.status} (NPCI ${pr.npciCode})` : `Settled (${pr.utr || 'UTR'})`,
+            },
+          ],
+          pr.status,
+          pr.createdAt,
+          pr.settledAt || pr.createdAt,
+        );
+      }
+    } else if (id.startsWith('bur_')) {
+      const rows = await db.select().from(bureauPullLogs).where(and(eq(bureauPullLogs.id, id), eq(bureauPullLogs.workspaceId, ws.id))).limit(1);
+      if (rows.length > 0) {
+        const b = rows[0];
+        resourceType = 'BUREAU_REPORT';
+        currentStatus = b.score === -1 ? 'NTC' : String(b.score);
+        object = b;
+        lifecycleSteps = buildSteps(
+          [{ state: currentStatus, label: `${b.bureauProvider} Report Pulled (Score: ${b.score})` }],
+          currentStatus,
+          b.createdAt,
+          b.createdAt,
+        );
       }
     }
 

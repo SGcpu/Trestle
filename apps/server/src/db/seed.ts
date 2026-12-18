@@ -34,7 +34,16 @@ import {
   apiRequestLogs,
   ifscDirectory,
   bbpsBillers,
+  payoutTreasuryAccounts,
+  payoutContacts,
+  payoutFundAccounts,
+  payouts,
+  enachMandates,
+  enachPresentments,
+  bureauProfiles,
+  bureauPullLogs,
 } from './schema.js';
+import { seedBureauProfilesForWorkspace } from '../modules/bureau/seed.js';
 import {
   mulberry32,
   dateAtMonthDay,
@@ -71,6 +80,22 @@ export async function seedPersonasForWorkspace(db: AppDatabase, workspaceId: str
     .limit(1);
 
   if (existing.length > 0) return;
+
+  await seedBureauProfilesForWorkspace(db, workspaceId);
+
+  await db
+    .insert(payoutTreasuryAccounts)
+    .values({
+      workspaceId,
+      accountNumber:
+        workspaceId === DEFAULT_WORKSPACE_ID
+          ? '990011223344'
+          : `99${crypto.createHash('sha256').update(workspaceId).digest('hex').slice(0, 10).replace(/[a-f]/g, (c) => String(c.charCodeAt(0) % 10))}`,
+      ifscCode: 'TRST0000001',
+      balancePaise: 100000000n,
+      reservedPaise: 0n,
+    })
+    .onConflictDoNothing();
 
   const p = workspaceId === DEFAULT_WORKSPACE_ID ? '' : `${workspaceId}_`;
   const id = (base: string) => `${p}${base}`;
@@ -347,6 +372,14 @@ export async function seedDatabase(db: AppDatabase, port = Number(process.env.PO
 }
 
 export async function resetWorkspaceData(db: AppDatabase, workspaceId: string): Promise<void> {
+  await db.delete(bureauPullLogs).where(eq(bureauPullLogs.workspaceId, workspaceId));
+  await db.delete(bureauProfiles).where(eq(bureauProfiles.workspaceId, workspaceId));
+  await db.delete(enachPresentments).where(eq(enachPresentments.workspaceId, workspaceId));
+  await db.delete(enachMandates).where(eq(enachMandates.workspaceId, workspaceId));
+  await db.delete(payouts).where(eq(payouts.workspaceId, workspaceId));
+  await db.delete(payoutFundAccounts).where(eq(payoutFundAccounts.workspaceId, workspaceId));
+  await db.delete(payoutContacts).where(eq(payoutContacts.workspaceId, workspaceId));
+  await db.delete(payoutTreasuryAccounts).where(eq(payoutTreasuryAccounts.workspaceId, workspaceId));
   await db.delete(upiRefunds).where(eq(upiRefunds.workspaceId, workspaceId));
   await db.delete(upiCollects).where(eq(upiCollects.workspaceId, workspaceId));
   await db.delete(digilockerRequests).where(eq(digilockerRequests.workspaceId, workspaceId));
@@ -390,6 +423,8 @@ export async function resetWorkspaceData(db: AppDatabase, workspaceId: string): 
 export async function resetAllAndReseed(conn: DbConnection, port?: number): Promise<void> {
   await conn.execRawSql(`
     TRUNCATE TABLE
+      bureau_pull_logs, bureau_profiles, enach_presentments, enach_mandates,
+      payouts, payout_fund_accounts, payout_contacts, payout_treasury_accounts,
       upi_refunds, upi_collects, digilocker_requests, reverse_penny_drops,
       api_request_logs, webhook_sink_messages, webhook_deliveries, bbps_bills,
       esign_requests, upi_mandate_executions, upi_mandates, upi_payments, upi_qrs,

@@ -15,11 +15,30 @@ export function getLanIpv4(): string {
   return '127.0.0.1';
 }
 
+function parseSeedArg(argv: string[]): string | undefined {
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--seed' && argv[i + 1]) {
+      return argv[i + 1];
+    }
+    if (arg.startsWith('--seed=')) {
+      return arg.slice('--seed='.length);
+    }
+  }
+  return process.env.TRESTLE_SEED_FILE || undefined;
+}
+
 async function main() {
   const port = Number(process.env.PORT || 4000);
   const host = process.env.HOST || '0.0.0.0';
+  const seedFile = parseSeedArg(process.argv.slice(2));
 
-  const { app, close } = await buildApp({ port, enableWorker: true, mountFrontend: true });
+  const { app, seedSummary, close } = await buildApp({
+    port,
+    enableWorker: true,
+    mountFrontend: true,
+    seedFile,
+  });
 
   await app.listen({ port, host });
   const lanIp = getLanIpv4();
@@ -32,6 +51,9 @@ async function main() {
   console.log(`  LAN Access    : http://${lanIp}:${port}`);
   console.log(`  JWKS Endpoint : http://localhost:${port}/.well-known/jwks.json`);
   console.log(`  Health Check  : http://localhost:${port}/health`);
+  if (seedSummary) {
+    console.log(`  ${seedSummary}`);
+  }
   console.log('--------------------------------------------------------------');
   console.log('  Default Workspace : dev_sandbox_01');
   console.log('  Client ID         : cli_opensetu_dev_01');

@@ -448,6 +448,131 @@ ALTER TABLE idempotency_keys ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAU
 ALTER TABLE idempotency_keys ALTER COLUMN response_status DROP NOT NULL;
 ALTER TABLE idempotency_keys ALTER COLUMN response_headers DROP NOT NULL;
 ALTER TABLE idempotency_keys ALTER COLUMN response_body DROP NOT NULL;
+
+CREATE TABLE IF NOT EXISTS payout_treasury_accounts (
+  workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+  account_number TEXT NOT NULL,
+  ifsc_code TEXT NOT NULL DEFAULT 'TRST0000001',
+  balance_paise BIGINT NOT NULL DEFAULT 100000000 CHECK (balance_paise >= 0),
+  reserved_paise BIGINT NOT NULL DEFAULT 0 CHECK (reserved_paise >= 0),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS payout_contacts (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  email TEXT,
+  phone TEXT,
+  contact_type TEXT NOT NULL DEFAULT 'vendor' CHECK (contact_type IN ('vendor', 'customer', 'employee', 'driver', 'borrower')),
+  reference_id TEXT,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS payout_fund_accounts (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  contact_id TEXT NOT NULL REFERENCES payout_contacts(id) ON DELETE CASCADE,
+  account_type TEXT NOT NULL CHECK (account_type IN ('bank_account', 'vpa')),
+  bank_account_name TEXT,
+  bank_account_number TEXT,
+  bank_ifsc TEXT,
+  vpa_address TEXT,
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS payouts (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  fund_account_id TEXT NOT NULL REFERENCES payout_fund_accounts(id),
+  reference_id TEXT,
+  mode TEXT NOT NULL CHECK (mode IN ('IMPS', 'NEFT', 'RTGS', 'UPI')),
+  purpose TEXT NOT NULL DEFAULT 'payout' CHECK (purpose IN ('payout', 'loan_disbursal', 'vendor_settlement', 'salary', 'refund', 'cashback')),
+  amount_paise BIGINT NOT NULL CHECK (amount_paise > 0),
+  fee_paise BIGINT NOT NULL DEFAULT 0,
+  status TEXT NOT NULL CHECK (status IN ('QUEUED', 'PROCESSING', 'PROCESSED', 'REVERSED', 'FAILED', 'CANCELLED')),
+  queue_reason TEXT,
+  utr TEXT UNIQUE,
+  failure_reason TEXT,
+  reversal_reason TEXT,
+  narration TEXT,
+  process_after TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  processed_at TIMESTAMPTZ,
+  reversed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (workspace_id, reference_id)
+);
+CREATE INDEX IF NOT EXISTS idx_payouts_worker ON payouts (status, process_after);
+
+CREATE TABLE IF NOT EXISTS enach_mandates (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  umrn TEXT UNIQUE,
+  status TEXT NOT NULL DEFAULT 'INITIATED' CHECK (status IN ('INITIATED', 'ACTIVE', 'SUSPENDED', 'REJECTED', 'CANCELLED', 'EXPIRED')),
+  auth_mode TEXT NOT NULL CHECK (auth_mode IN ('NETBANKING', 'DEBIT_CARD', 'ESIGN_SANDBOX', 'PHYSICAL_NACH')),
+  customer_name TEXT NOT NULL,
+  customer_email TEXT,
+  customer_mobile TEXT NOT NULL,
+  bank_code TEXT NOT NULL,
+  ifsc_code TEXT NOT NULL,
+  account_number TEXT NOT NULL,
+  account_type TEXT NOT NULL DEFAULT 'SAVINGS' CHECK (account_type IN ('SAVINGS', 'CURRENT')),
+  amount_type TEXT NOT NULL DEFAULT 'MAXIMUM' CHECK (amount_type IN ('FIXED', 'MAXIMUM')),
+  max_amount_paise BIGINT NOT NULL CHECK (max_amount_paise > 0 AND max_amount_paise <= 1000000000),
+  frequency TEXT NOT NULL CHECK (frequency IN ('MONTHLY', 'QUARTERLY', 'YEARLY', 'AS_PRESENTED')),
+  category_code TEXT NOT NULL DEFAULT 'L001',
+  start_date DATE NOT NULL,
+  end_date DATE NOT NULL,
+  redirect_url TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS enach_presentments (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  batch_id TEXT NOT NULL,
+  mandate_id TEXT NOT NULL REFERENCES enach_mandates(id) ON DELETE CASCADE,
+  umrn TEXT NOT NULL,
+  amount_paise BIGINT NOT NULL CHECK (amount_paise > 0),
+  presentment_date DATE NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('SCHEDULED', 'SUBMITTED', 'SETTLED', 'RETURNED', 'REJECTED')),
+  npci_code TEXT,
+  npci_category TEXT CHECK (npci_category IN ('TECHNICAL_REJECT', 'CAPACITY_RETURN', 'INTENT_RETURN', 'ACCOUNT_STATUS_RETURN')),
+  npci_reason TEXT,
+  utr TEXT UNIQUE,
+  settled_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS bureau_profiles (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  pan TEXT NOT NULL,
+  vua TEXT,
+  full_name TEXT NOT NULL,
+  score INTEGER NOT NULL,
+  score_band TEXT NOT NULL,
+  tradelines_json JSONB NOT NULL,
+  enquiries_json JSONB NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (workspace_id, pan)
+);
+
+CREATE TABLE IF NOT EXISTS bureau_pull_logs (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  bureau_provider TEXT NOT NULL CHECK (bureau_provider IN ('CIBIL', 'EXPERIAN', 'CRIF')),
+  pan TEXT NOT NULL,
+  score INTEGER NOT NULL,
+  consent_purpose TEXT NOT NULL,
+  consent_timestamp TIMESTAMPTZ NOT NULL,
+  response_json JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 `;
 
 export async function runMigrations(conn: DbConnection): Promise<void> {

@@ -5,7 +5,7 @@
     <strong>100% Offline, Self-Hosted Indian FinTech Infrastructure Simulator</strong>
   </p>
   <p>
-    Account Aggregator (ReBIT v2.0) &bull; NPCI UPI &bull; KYC / DigiLocker / eSign &bull; Bharat Connect (BBPS)
+    Account Aggregator (ReBIT v2.0) &bull; NPCI UPI &bull; Money-Out Payouts &bull; NPCI eNACH &bull; Credit Bureau &bull; KYC / eSign &bull; BBPS
   </p>
   <p>
     <a href="#60-second-quickstart">Quickstart</a> &bull;
@@ -28,8 +28,8 @@ Trestle gives Indian FinTech developers a **zero-gate, single-origin (`http://lo
 
 - **Zero native compilation (`node-gyp`-free):** Powered by `@electric-sql/pglite` (pure WASM PostgreSQL), Node `node:crypto`, `jose`, `qrcode`, `jsqr`, `pngjs`, and `pdf-lib`.
 - **100% offline runtime:** Bundled `@fontsource/inter`, `@fontsource/jetbrains-mono`, and `lucide-react`. Works in Airplane Mode.
-- **Full-stack single origin on Port `4000`:** REST APIs, OpenBridge Developer Console (`/`), Hosted AA Consent (`/consent/:id`), MockPay (`/sim/upi/*`), Reverse Penny Drop (`/sim/upi/rpd/:id`), Mock DigiLocker (`/sim/digilocker/:id`), and Mock eSign (`/sim/esign/:id`).
-- **Multi-project isolation & exports:** Isolated workspaces (`x-opensetu-workspace-id`), per-workspace chaos/latency sliders, HAR 1.2 inspector capture, and CSV/JSON ledger exports.
+- **Full-stack single origin on Port `4000`:** REST APIs, OpenBridge Developer Console (`/`), Hosted AA Consent (`/consent/:id`), MockPay (`/sim/upi/*`), Reverse Penny Drop (`/sim/upi/rpd/:id`), Mock DigiLocker (`/sim/digilocker/:id`), Mock eSign (`/sim/esign/:id`), and Hosted NPCI ONMAGS eNACH (`/sim/enach/:id`).
+- **Multi-project isolation, Snapshots & exports:** Isolated workspaces (`x-opensetu-workspace-id`), exportable/importable `trestle.snapshot.v1` CI/CD fixtures (`--seed` / `TRESTLE_SEED_FILE`), per-workspace chaos/latency sliders, HAR 1.2 inspector capture, and CSV/JSON/Postman/Bruno exports.
 
 ---
 
@@ -137,6 +137,10 @@ Every persona comes with deterministic 12-month ledgers and integer `BIGINT` pai
 | **VPA** (`POST /api/v2/verify/vpa`) | `invalid@*` / `merchant@openupi` | `INVALID_VPA` / `VALID` (`isMerchant: true`) |
 | **UPI Collect &amp; Refunds** | `POST /api/v2/payments/collect` &amp; `/:id/refund` | Approve/decline in `/sim/upi/scanner`; partial/full `BIGINT` refunds &amp; `/api/v2/settlements` |
 | **BBPS** (`POST /api/v2/bbps/bills/fetch` &amp; `/pay`) | Consumer ending `000` / `999` / `888` | `404 NO_OUTSTANDING_BILL` / `503 BILLER_UNAVAILABLE` / `422 BBPS_PAYMENT_FAILED` |
+| **Money-Out Payouts** (`POST /api/v2/payouts`) | Account ending `0000` / `7777` (or `fail@` / `reverse@`) | `FAILED` (`BENEFICIARY_ACCOUNT_CLOSED`) / `PROCESSED` → `REVERSED` after 3s (with atomic treasury refund) |
+| **NPCI eNACH** (`POST /api/v2/enach/presentments`) | Account ending `0404` / `0606` / `6868` or `simulateCode` | `04` (`CAPACITY_RETURN`), `06`/`61` (`INTENT_RETURN`), `68` (`ACCOUNT_STATUS_RETURN`), `21`/`26`/`28`/`29` (`TECHNICAL_REJECT`) |
+| **Credit Bureau** (`POST /api/v2/bureau/report`) | PAN `*0000*` / `*5555*` / 8 persona PANs | `-1` (`NTC`) / `540` (`090` DPD) / deterministic persona scores (`782`, `744`, `595`, `-1`, `818`, `612`, `765`) |
+| **State Snapshots** (`GET /api/v2/snapshots/export`) | `--seed ./trestle-seed.json` or `TRESTLE_SEED_FILE` | Deterministic `trestle.snapshot.v1` boot &amp; `POST /api/v2/snapshots/import?mode=replace\|new_project` |
 | **Reset State** (`POST /api/v2/sim/reset`) | Any active workspace | Wipes &amp; deterministically re-seeds only the active project |
 
 ---

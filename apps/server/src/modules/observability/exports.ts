@@ -137,6 +137,84 @@ const ENDPOINTS: ExportEndpointDef[] = [
   { folder: 'Personas, Scenarios & Webhooks', name: 'Trigger Fraud Mule Burst', method: 'POST', path: '/api/v2/sim/scenarios/fraud_mule_burst/trigger', body: {} },
   { folder: 'Personas, Scenarios & Webhooks', name: 'Send Test Ping Webhook', method: 'POST', path: '/api/v2/webhooks/test-ping', body: {} },
   { folder: 'Personas, Scenarios & Webhooks', name: 'List Webhook Sink Inbox', method: 'GET', path: '/api/v2/sim/webhook-sink' },
+
+  // Money-Out Payouts
+  { folder: 'Money-Out Payouts', name: 'Get Treasury Balance', method: 'GET', path: '/api/v2/payouts/treasury' },
+  { folder: 'Money-Out Payouts', name: 'Top Up Treasury Balance', method: 'POST', path: '/api/v2/payouts/treasury/topup', body: { amountInr: '50000.00' } },
+  {
+    folder: 'Money-Out Payouts',
+    name: 'Create Composite Payout (IMPS)',
+    method: 'POST',
+    path: '/api/v2/payouts',
+    body: {
+      mode: 'IMPS',
+      purpose: 'loan_disbursal',
+      amountInr: '25000.00',
+      contact: { name: 'Aarav Deshmukh', contactType: 'borrower' },
+      fundAccount: { accountType: 'bank_account', bankAccountNumber: '501000123456', bankIfsc: 'HDFC0000001' },
+    },
+    postmanTestScript: 'pm.collectionVariables.set("payoutId", pm.response.json().id);',
+    brunoPostScript: 'bru.setVar("payoutId", res.body.id);',
+  },
+  { folder: 'Money-Out Payouts', name: 'Simulate Payout Bank Reversal', method: 'POST', path: '/api/v2/sim/payouts/{{payoutId}}/reverse', body: {} },
+
+  // NPCI eNACH Mandates
+  {
+    folder: 'NPCI eNACH Mandates',
+    name: 'Create eNACH Mandate',
+    method: 'POST',
+    path: '/api/v2/enach/mandates',
+    body: {
+      authMode: 'NETBANKING',
+      customerName: 'Aarav Deshmukh',
+      customerMobile: '9876543210',
+      bankCode: 'HDFC',
+      ifscCode: 'HDFC0000001',
+      accountNumber: '501000991122',
+      maxAmountInr: '250000.00',
+      frequency: 'MONTHLY',
+      categoryCode: 'L001',
+      startDate: '2026-01-01',
+      endDate: '2030-12-31',
+    },
+    postmanTestScript: 'pm.collectionVariables.set("enachMandateId", pm.response.json().id);',
+    brunoPostScript: 'bru.setVar("enachMandateId", res.body.id);',
+  },
+  {
+    folder: 'NPCI eNACH Mandates',
+    name: 'Authorize eNACH Mandate',
+    method: 'POST',
+    path: '/api/v2/sim/enach/mandates/{{enachMandateId}}/decide',
+    body: { decision: 'AUTHORIZE' },
+  },
+  {
+    folder: 'NPCI eNACH Mandates',
+    name: 'Execute eNACH Presentment',
+    method: 'POST',
+    path: '/api/v2/enach/presentments',
+    body: { mandateId: '{{enachMandateId}}', amountInr: '25000.00', presentmentDate: '2026-12-18' },
+  },
+
+  // Credit Bureau (CIC)
+  {
+    folder: 'Credit Bureau (CIC)',
+    name: 'Pull CIBIL Credit Report',
+    method: 'POST',
+    path: '/api/v2/bureau/report',
+    body: {
+      bureau: 'CIBIL',
+      pan: 'ABCPD1234E',
+      consent: {
+        purpose: 'CREDIT_UNDERWRITING',
+        consentText: 'I authorize pulling my credit report for loan eligibility.',
+        consentTimestamp: '2026-12-18T11:30:00.000Z',
+      },
+    },
+  },
+  { folder: 'Credit Bureau (CIC)', name: 'List Bureau Profiles', method: 'GET', path: '/api/v2/bureau/profiles' },
+
+  // State Snapshots
+  { folder: 'State Snapshots', name: 'Export Workspace Snapshot', method: 'GET', path: '/api/v2/snapshots/export' },
 ];
 
 export function registerExportRoutes(app: FastifyInstance): void {

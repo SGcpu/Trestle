@@ -44,7 +44,7 @@ export function CommandPalette() {
     const q = query.trim();
     const list: CommandItem[] = [];
 
-    if (/^(?:cns|fis|ses|qr|pay|rpd|mnd|esg|dl|bill|col|ref)_[a-zA-Z0-9]+$/.test(q)) {
+    if (/^(?:cns|fis|ses|qr|pay|rpd|mnd|esg|dl|bill|col|ref|pout|enm|prs|bur)_[a-zA-Z0-9]+$/.test(q)) {
       list.push({
         id: `inspect-${q}`,
         group: 'Object Inspector',
@@ -64,7 +64,11 @@ export function CommandPalette() {
       { to: '/upi', label: 'UPI, QR & AutoPay', hint: 'QRs, Collect, Refunds, Settlements' },
       { to: '/kyc', label: 'KYC, RPD & eSign', hint: 'Reverse Penny Drop, PAN, DigiLocker' },
       { to: '/bbps', label: 'Bharat Connect (BBPS)', hint: 'Billers, Fetch & Pay' },
+      { to: '/payouts', label: 'Payouts (Money-Out)', hint: 'Treasury, IMPS/NEFT/RTGS/UPI, Reversals' },
+      { to: '/enach', label: 'eNACH Mandates', hint: '20-char UMRN, Batch Presentments' },
+      { to: '/bureau', label: 'Credit Bureau', hint: 'CIBIL/Experian/CRIF, 36m DPD Heatmap' },
       { to: '/personas', label: 'Personas & FIPs', hint: '8 Indian Personas & Scenarios' },
+      { to: '/snapshots', label: 'Snapshots (CI/CD)', hint: 'Export & Import trestle.snapshot.v1' },
       { to: '/settings', label: 'Chaos & Settings', hint: 'Keys, Latency, Chaos, Crypto Mode' },
       { to: '/crypto', label: 'Crypto Playground', hint: 'X25519 ECDH & Detached JWS' },
       { to: '/webhooks', label: 'Webhooks & Sink', hint: 'Deliveries & Catcher Sink' },
